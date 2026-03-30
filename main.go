@@ -185,6 +185,8 @@ func extractVaultsFromProfiles(profiles []BrowserProfile) ([]ExtractedRecord, er
 	for _, profile := range profiles {
 		found, err := extractVaultsFromDB(profile.Path, profile)
 		if err != nil {
+			fmt.Fprintf(os.Stderr, "[WARN] failed to extract from %s (%s/%s): %v\n",
+				profile.Path, profile.Browser, profile.Profile, err)
 			continue
 		}
 		records = append(records, found...)
@@ -199,13 +201,18 @@ func extractVaultsFromDB(ldbDir string, profile BrowserProfile) ([]ExtractedReco
 
 	db, err := leveldb.OpenFile(ldbDir, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to open LevelDB at %s: %w", ldbDir, err)
 	}
 	defer db.Close()
 
 	var records []ExtractedRecord
 	iter := db.NewIterator(nil, nil)
-	defer iter.Release()
+	defer func() {
+		iter.Release()
+		if err := iter.Error(); err != nil {
+			fmt.Fprintf(os.Stderr, "[WARN] iterator error: %v\n", err)
+		}
+	}()
 
 	for iter.Next() {
 		record, ok := parseRecord(iter.Key(), iter.Value(), profile)
@@ -229,13 +236,13 @@ func validateVaultDir(ldbDir string) error {
 	info, err := os.Stat(ldbDir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("path does not exist or is not a directory")
+			return fmt.Errorf("invalid path %s: not exists or not a directory", ldbDir)
 		}
 		return err
 	}
 
 	if !info.IsDir() {
-		return fmt.Errorf("path does not exist or is not a directory")
+		return fmt.Errorf("invalid path %s: not exists or not a directory", ldbDir)
 	}
 
 	entries, err := os.ReadDir(ldbDir)
@@ -258,16 +265,23 @@ func parseRecord(key, value []byte, profile BrowserProfile) (ExtractedRecord, bo
 	}
 
 	var outer KeyringControllerValue
-	if err := json.Unmarshal(value, &outer); err != nil || outer.Vault == "" {
+	if err := json.Unmarshal(value, &outer); err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] json unmarshal outer failed: %v\n", err)
+		return ExtractedRecord{}, false
+	}
+
+	if outer.Vault == "" {
 		return ExtractedRecord{}, false
 	}
 
 	var vault Vault
 	if err := json.Unmarshal([]byte(outer.Vault), &vault); err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] json unmarshal vault failed: %v\n", err)
 		return ExtractedRecord{}, false
 	}
 
 	if vault.Data == "" || vault.Iv == "" || vault.Salt == "" {
+		fmt.Fprintf(os.Stderr, "[DEBUG] incomplete vault fields\n")
 		return ExtractedRecord{}, false
 	}
 
@@ -462,6 +476,7 @@ func decryptVaults(password string, vaults []Vault) (DecryptionResult, bool) {
 func decryptVault(password string, vault Vault) (bool, DecryptionResult) {
 	salt, err := base64.StdEncoding.DecodeString(vault.Salt)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] salt decode failed: %v\n", err)
 		return false, DecryptionResult{}
 	}
 
@@ -471,28 +486,34 @@ func decryptVault(password string, vault Vault) (bool, DecryptionResult) {
 	}
 
 	key := pbkdf2.Key([]byte(password), salt, iterations, 32, sha256.New)
+
 	block, err := aes.NewCipher(key)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] aes.NewCipher failed: %v\n", err)
 		return false, DecryptionResult{}
 	}
 
 	iv, err := base64.StdEncoding.DecodeString(vault.Iv)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] iv decode failed: %v\n", err)
 		return false, DecryptionResult{}
 	}
 
 	data, err := base64.StdEncoding.DecodeString(vault.Data)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] data decode failed: %v\n", err)
 		return false, DecryptionResult{}
 	}
 
 	gcm, err := cipher.NewGCMWithNonceSize(block, len(iv))
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] GCM init failed: %v\n", err)
 		return false, DecryptionResult{}
 	}
 
 	plaintext, err := gcm.Open(nil, iv, data, nil)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[DEBUG] decrypt failed (wrong password?): %v\n", err)
 		return false, DecryptionResult{}
 	}
 
@@ -570,6 +591,6 @@ func summarizeRecords(records []ExtractedRecord) []RecordSummary {
 }
 
 func exitWithError(err error) {
-	fmt.Fprintln(os.Stderr, err)
+	fmt.Fprintf(os.Stderr, "[ERROR] %v\n", err)
 	os.Exit(1)
 }
