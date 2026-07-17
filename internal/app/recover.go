@@ -15,6 +15,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
+	"github.com/slimwang/HackWalletData/internal/wallet/trust"
 )
 
 type recoveredVault struct {
@@ -154,6 +155,19 @@ func attemptRecovery(record wallet.VaultRecord, password string) ([]string, erro
 			return nil, err
 		}
 		return phantom.Recover(decrypted)
+	case trust.Name:
+		parsed, err := trust.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		decrypted, err := trust.Decrypt(parsed, password)
+		if errors.Is(err, trust.ErrPasswordMismatch) {
+			return nil, recovery.ErrCandidateRejected
+		}
+		if err != nil {
+			return nil, err
+		}
+		return trust.Recover(decrypted)
 	default:
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}

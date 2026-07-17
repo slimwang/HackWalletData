@@ -13,6 +13,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
+	"github.com/slimwang/HackWalletData/internal/wallet/trust"
 )
 
 type inspectedVault struct {
@@ -84,6 +85,14 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 			parsed, err := phantom.Parse(record.RawVault)
 			if err == nil {
 				item.Details = phantom.Inspect(parsed)
+				successes++
+			} else {
+				item.Error = err.Error()
+			}
+		case trust.Name:
+			parsed, err := trust.Parse(record.RawVault)
+			if err == nil {
+				item.Details = trust.Inspect(parsed)
 				successes++
 			} else {
 				item.Error = err.Error()
