@@ -103,6 +103,7 @@ go vet ./...
 ```
 
 The current real-environment matrix is recorded in [docs/CFP_TEST_MATRIX.md](docs/CFP_TEST_MATRIX.md).
+The OKX storage format, device-bound key derivation, recovery formula, implementation choices, and security implications are documented in [docs/OKX_TECHNICAL_ANALYSIS.md](docs/OKX_TECHNICAL_ANALYSIS.md).
 
 ## v0.1 limitations
 

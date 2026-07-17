@@ -86,6 +86,21 @@ func TestParserRejectsMissingRequiredDeviceFactor(t *testing.T) {
 	}
 }
 
+func TestEmptyDeviceFactorDoesNotAppendSHA256OfEmptyString(t *testing.T) {
+	for _, parsed := range []ParsedVault{
+		{RandomPasswordVersion: 0, SuccessfulList: []bool{true}},
+		{RandomPasswordVersion: 1, SuccessfulList: []bool{false, false, false}},
+	} {
+		password, err := randomPassword(parsed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if password != "" {
+			t.Fatalf("empty device input produced %q, want an empty suffix", password)
+		}
+	}
+}
+
 func TestExtractorUsesBackupAndDoesNotModifyLevelDB(t *testing.T) {
 	dir := t.TempDir()
 	db, err := leveldb.OpenFile(dir, nil)

@@ -101,6 +101,9 @@ func randomPassword(parsed ParsedVault) (string, error) {
 		}
 		selected.WriteString(values[i])
 	}
+	if selected.Len() == 0 {
+		return "", nil
+	}
 	digest := sha256.Sum256([]byte(selected.String()))
 	return hex.EncodeToString(digest[:]), nil
 }
