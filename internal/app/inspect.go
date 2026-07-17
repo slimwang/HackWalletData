@@ -10,6 +10,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
+	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 )
 
 type inspectedVault struct {
@@ -57,6 +58,14 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 			parsed, err := metamask.Parse(record.RawVault)
 			if err == nil {
 				item.Details = metamask.Inspect(parsed)
+				successes++
+			} else {
+				item.Error = err.Error()
+			}
+		case okx.Name:
+			parsed, err := okx.Parse(record.RawVault)
+			if err == nil {
+				item.Details = okx.Inspect(parsed)
 				successes++
 			} else {
 				item.Error = err.Error()

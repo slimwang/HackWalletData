@@ -2,7 +2,7 @@
 
 Last updated: 2026-07-17
 
-This matrix records tests performed against real Chrome and MetaMask profiles. Test passwords, Vault contents, and mnemonic phrases are intentionally omitted.
+This matrix records tests performed against real Chrome profiles containing MetaMask and OKX Wallet. Test passwords, Vault contents, and mnemonic phrases are intentionally omitted.
 
 ## MetaMask end-to-end
 
@@ -14,6 +14,18 @@ This matrix records tests performed against real Chrome and MetaMask profiles. T
 
 The Windows profile stores `KeyringController` as a logical LevelDB record. The macOS/Linux-era extension state can also use a `data` aggregate containing `KeyringController`. Both layouts are covered by Extractor tests without changing `VaultRecord` or `.hwd`.
 
+## OKX Wallet end-to-end
+
+All three environments used OKX Wallet 4.8.9. The real Vaults enabled OKX device-bound password derivation with Chrome platform OS, extension ID, and CPU model.
+
+| Platform | Collect | Source unchanged | Inspect | Correct password | Wrong password |
+| --- | --- | --- | --- | --- | --- |
+| Windows AMD64 (`win-goad-host`) | Pass, OKX plus MetaMask in one bundle | Pass, SHA-256 set before/after identical | Pass, PBKDF2-SHA256 895660 / AES-GCM / device factor v1 | Pass, expected checksum-valid mnemonic | Pass, no mnemonic output |
+| macOS 26.5.2 ARM64 | Pass, OKX plus MetaMask in one bundle | Pass, SHA-256 set before/after identical | Pass, PBKDF2-SHA256 727664 / AES-GCM / device factor v1 | Pass, expected checksum-valid mnemonic | Pass, no mnemonic output |
+| Kali Linux AMD64, kernel 6.12.38 | Pass, OKX plus MetaMask in one bundle | Pass, SHA-256 set before/after identical | Pass, PBKDF2-SHA512 647475 / AES-GCM / device factor v1 | Pass, expected checksum-valid mnemonic | Pass, exit 1 and no mnemonic output |
+
+A password file containing both wallet passwords recovered both Vaults from the same macOS-produced bundle and returned complete success. OKX therefore validates multi-wallet collection and recovery as well as a cryptographic/storage shape that is not modeled after MetaMask.
+
 ## Cross-platform bundle recovery
 
 | Producer | Consumer | Result |
@@ -21,8 +33,11 @@ The Windows profile stores `KeyringController` as a logical LevelDB record. The 
 | Windows AMD64 | macOS ARM64 | Inspect and recovery pass |
 | Windows AMD64 | Linux AMD64 | Inspect and recovery pass |
 | Linux AMD64 | macOS ARM64 | Inspect and recovery pass |
+| Linux AMD64 | Windows AMD64 | Inspect and recovery pass |
+| macOS ARM64 | Windows AMD64 | Inspect and recovery pass |
+| macOS ARM64 | Linux AMD64 | Inspect and recovery pass |
 
-The same `.hwd` bytes were transferred between systems; no platform conversion was performed.
+The same `.hwd` bytes were transferred between systems; no platform conversion was performed. The six producer/consumer directions were exercised with the OKX Vault, proving that the collection-time device inputs embedded in its wallet-specific raw envelope are sufficient for offline recovery on a different OS and CPU.
 
 ## Automated coverage
 
@@ -31,6 +46,9 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 - PBKDF2 iteration parsing, including 600000 and legacy default behavior.
 - Wrong-password authentication failure.
 - Top-level and aggregate-state MetaMask extraction layouts.
+- OKX `KeyringController` and `backupKeyring` extraction without source writes.
+- OKX device-factor v1 derivation, PBKDF2-SHA256 and PBKDF2-SHA512, device-factor validation, and no-device-binding mode.
+- OKX string mnemonic recovery and BIP-39 checksum validation.
 - Collector profile discovery, isolated copy, source immutability, and cleanup.
 - `.hwd` round trip, SHA-256 validation, refusal to overwrite, and temporary-file cleanup.
 - Password-file candidate scheduling and partial-result aggregation.
@@ -38,9 +56,10 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 
 ## CFP work still pending
 
-- Complete recovery loops for two additional extension wallets; candidate brands are Coinbase Wallet, TronLink, and Binance Wallet, but brands are not hard requirements.
-- Multi-profile and multi-wallet real-environment validation after the second wallet is implemented.
-- Freeze `.hwd` v1 only after MetaMask and one structurally different wallet validate the record shape.
+- Complete one more independent extension-wallet recovery loop; candidate brand selection remains driven by popularity and implementation cost rather than a fixed commitment.
+- Multi-profile real-environment validation.
 - Convert these results into the final demo script and CFP evidence table.
+
+The `.hwd` v1 public record shape and core CLI are now frozen: MetaMask and OKX have validated them without a public normalized cryptographic model. New wallet-specific parsers may define their own `RawVault` JSON but must not change the common `VaultRecord` fields.
 
 Windows ARM64 real-machine validation, formal release checksums, GoReleaser, final acknowledgements/license text, and public Git-history cleanup remain post-CFP release work.
