@@ -10,6 +10,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/collector/chrome"
 	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/wallet/binance"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
@@ -34,6 +35,7 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 	}
 
 	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), map[string]string{
+		binance.Name:  binance.ExtensionID,
 		metamask.Name: metamask.ExtensionID,
 		okx.Name:      okx.ExtensionID,
 		phantom.Name:  phantom.ExtensionID,
@@ -54,6 +56,8 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		var extracted []wallet.VaultRecord
 		var extractionWarnings []wallet.Warning
 		switch target.Wallet {
+		case binance.Name:
+			extracted, extractionWarnings, err = binance.Extract(target.TempDir, target.Browser, target.Profile)
 		case metamask.Name:
 			extracted, extractionWarnings, err = metamask.Extract(target.TempDir, target.Browser, target.Profile)
 		case okx.Name:

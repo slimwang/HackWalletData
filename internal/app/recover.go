@@ -11,6 +11,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/recovery"
 	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/wallet/binance"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
@@ -101,6 +102,19 @@ func runRecover(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 
 func attemptRecovery(record wallet.VaultRecord, password string) ([]string, error) {
 	switch record.Wallet {
+	case binance.Name:
+		parsed, err := binance.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		decrypted, err := binance.Decrypt(parsed, password)
+		if errors.Is(err, binance.ErrPasswordMismatch) {
+			return nil, recovery.ErrCandidateRejected
+		}
+		if err != nil {
+			return nil, err
+		}
+		return binance.Recover(decrypted)
 	case metamask.Name:
 		parsed, err := metamask.Parse(record.RawVault)
 		if err != nil {

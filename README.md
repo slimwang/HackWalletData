@@ -2,7 +2,7 @@
 
 HackWalletData is a research tool that collects encrypted browser-extension wallet Vaults and recovers checksum-valid mnemonic phrases when supplied with the correct wallet password.
 
-The current v0.1 scope is intentionally narrow: Google Chrome; MetaMask, OKX Wallet, and Phantom; and Windows AMD64, macOS ARM64, and Linux AMD64. The immediate goal is a stable, reproducible Black Hat Europe CFP demonstration. All three wallets complete the full encrypted-data-to-mnemonic recovery path.
+The current v0.1 scope is intentionally narrow: Google Chrome; MetaMask, OKX Wallet, Phantom, and Binance Wallet; and Windows AMD64, macOS ARM64, and Linux AMD64. The immediate goal is a stable, reproducible Black Hat Europe CFP demonstration. All four wallets complete the full encrypted-data-to-mnemonic recovery path.
 
 > Use this tool only on systems and wallet data that you own or are explicitly authorized to test. A recovered mnemonic grants control over wallet assets.
 
@@ -55,7 +55,7 @@ Output files are never intentionally overwritten. `.hwd` and recovery files are 
 
 ## Current `.hwd` schema (v1)
 
-The bundle uses schema version 1. MetaMask and the structurally different, device-bound OKX Wallet format validated this public record contract before it was frozen; Phantom subsequently fit the same contract despite using a two-layer master-key/seed design. The bundle contains only wallet-specific encrypted Vault records, recovery-critical collection context, and source labels. It does not contain the copied LevelDB directory or a normalized cryptographic model. Each record includes:
+The bundle uses schema version 1. MetaMask and the structurally different, device-bound OKX Wallet format validated this public record contract before it was frozen; Phantom and Binance subsequently fit the same contract without changes. The bundle contains only wallet-specific encrypted Vault records, recovery-critical collection context, and source labels. It does not contain the copied LevelDB directory or a normalized cryptographic model. Each record includes:
 
 - a deterministic Vault ID;
 - wallet, browser, non-absolute profile label, and wallet-specific format;
@@ -80,6 +80,7 @@ Recovery:
 - `internal/wallet/metamask` owns MetaMask extraction, Vault parsing, decryption, and mnemonic recovery.
 - `internal/wallet/okx` independently owns OKX extraction, device-factor capture, Vault parsing, decryption, and mnemonic recovery.
 - `internal/wallet/phantom` independently owns Phantom master-key/seed extraction, two-layer decryption, and entropy-to-mnemonic recovery.
+- `internal/wallet/binance` independently owns Binance keyring-Vault extraction, PBKDF2/AES-GCM decryption, and HD-keyring recovery.
 - `internal/bundle` owns `.hwd` validation and writing.
 - `internal/recovery` owns password candidate scheduling and result aggregation.
 - `internal/app` connects those components to the single CLI binary.
@@ -106,11 +107,12 @@ go vet ./...
 The current real-environment matrix is recorded in [docs/CFP_TEST_MATRIX.md](docs/CFP_TEST_MATRIX.md).
 The OKX storage format, device-bound key derivation, recovery formula, implementation choices, and security implications are documented in [docs/OKX_TECHNICAL_ANALYSIS.md](docs/OKX_TECHNICAL_ANALYSIS.md).
 The Phantom encrypted-storage format, two-layer key hierarchy, scrypt/SecretBox recovery, and entropy conversion are documented in [docs/PHANTOM_TECHNICAL_ANALYSIS.md](docs/PHANTOM_TECHNICAL_ANALYSIS.md).
+The Binance keyring-Vault format, browser-passworder encryption flow, HD-keyring schema, and cross-platform recovery are documented in [docs/BINANCE_TECHNICAL_ANALYSIS.md](docs/BINANCE_TECHNICAL_ANALYSIS.md).
 
 ## v0.1 limitations
 
 - Google Chrome only; no Firefox or other Chromium browsers.
-- MetaMask, OKX Wallet, and Phantom are implemented; this completes the three-wallet CFP target.
+- MetaMask, OKX Wallet, Phantom, and Binance Wallet are implemented; all four complete the full recovery path.
 - Chrome must be closed before collection.
 - Current logical LevelDB records only; overwritten-record recovery is out of scope.
 - No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct Vault JSON input.

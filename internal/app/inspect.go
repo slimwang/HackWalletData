@@ -9,6 +9,7 @@ import (
 
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/wallet/binance"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
@@ -55,6 +56,14 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	for _, record := range loaded.Vaults {
 		item := inspectedVault{ID: record.ID, Wallet: record.Wallet, Browser: record.Browser, Profile: record.Profile, Format: record.Format}
 		switch record.Wallet {
+		case binance.Name:
+			parsed, err := binance.Parse(record.RawVault)
+			if err == nil {
+				item.Details = binance.Inspect(parsed)
+				successes++
+			} else {
+				item.Error = err.Error()
+			}
 		case metamask.Name:
 			parsed, err := metamask.Parse(record.RawVault)
 			if err == nil {
