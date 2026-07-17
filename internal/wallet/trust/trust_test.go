@@ -12,8 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/syndtr/goleveldb/leveldb"
 	"golang.org/x/crypto/pbkdf2"
 	"golang.org/x/crypto/scrypt"
@@ -117,6 +119,114 @@ func TestExtractorPreservesRequiredRecordsWithoutModifyingLevelDB(t *testing.T) 
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("read-only extraction modified LevelDB files")
 	}
+}
+
+func TestExtractorPreservesPasskeyBridgeForLaterRecovery(t *testing.T) {
+	dir := makeTestLevelDB(t, map[string]json.RawMessage{
+		StoreStorageKey:        json.RawMessage(`["persist",1,{"settings":{"passkeyId":"credential-id"}}]`),
+		PasskeyVaultStorageKey: json.RawMessage(`{"data":"encrypted"}`),
+		PasskeyKDFStorageKey:   json.RawMessage(`{"salt":"00"}`),
+	})
+
+	records, warnings, err := Extract(dir, "chrome", "Default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || len(warnings) != 0 {
+		t.Fatalf("records=%#v warnings=%#v", records, warnings)
+	}
+	var envelope rawVaultEnvelope
+	if err := json.Unmarshal(records[0].RawVault, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{StoreStorageKey, PasskeyVaultStorageKey, PasskeyKDFStorageKey} {
+		if _, ok := envelope.Records[key]; !ok {
+			t.Fatalf("RawVault did not preserve %s", key)
+		}
+	}
+	parsed, err := Parse(records[0].RawVault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Authentication != wallet.AuthenticationWebAuthnPlatform {
+		t.Fatalf("unexpected authentication method %q", parsed.Authentication)
+	}
+	if _, err := Decrypt(parsed, "irrelevant"); err == nil {
+		t.Fatal("expected passkey authentication to be unsupported")
+	} else {
+		var unsupported *wallet.UnsupportedAuthenticationError
+		if !errors.As(err, &unsupported) || unsupported.Method != wallet.AuthenticationWebAuthnPlatform {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+
+func TestParseRejectsActivePasskeyWithoutCompleteBridge(t *testing.T) {
+	var envelope rawVaultEnvelope
+	if err := json.Unmarshal(makeTestEnvelope(t, "password", testMnemonic), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	envelope.Records[StoreStorageKey] = json.RawMessage(`["persist",1,{"settings":{"passkeyId":"credential-id"}}]`)
+	raw, err := json.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(raw); err == nil || !strings.Contains(err.Error(), "missing the active passkey bridge") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestExtractorIgnoresStalePasskeyBridgeWhenStoreUsesPassword(t *testing.T) {
+	dir := makeTestLevelDB(t, map[string]json.RawMessage{
+		StoreStorageKey:        json.RawMessage(`["persist",1,{"settings":{"passkeyId":null}}]`),
+		PasskeyVaultStorageKey: json.RawMessage(`{"data":"stale"}`),
+		PasskeyKDFStorageKey:   json.RawMessage(`{"salt":"00"}`),
+	})
+
+	records, warnings, err := Extract(dir, "chrome", "Profile 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || len(warnings) != 0 {
+		t.Fatalf("records=%#v warnings=%#v", records, warnings)
+	}
+	parsed, err := Parse(records[0].RawVault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Authentication != wallet.AuthenticationPassword {
+		t.Fatalf("unexpected authentication method %q", parsed.Authentication)
+	}
+	if _, err := Decrypt(parsed, "password"); err != nil {
+		t.Fatalf("stale passkey bridge disabled password recovery: %v", err)
+	}
+}
+
+func makeTestLevelDB(t *testing.T, extra map[string]json.RawMessage) string {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := leveldb.OpenFile(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope rawVaultEnvelope
+	if err := json.Unmarshal(makeTestEnvelope(t, "password", testMnemonic), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range envelope.Records {
+		if err := db.Put([]byte(key), value, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, value := range extra {
+		if err := db.Put([]byte(key), value, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func makeTestEnvelope(t *testing.T, password, mnemonic string) json.RawMessage {

@@ -2,7 +2,7 @@
 
 HackWalletData is a research tool that collects encrypted browser-extension wallet Vaults and recovers checksum-valid mnemonic phrases when supplied with the correct wallet password.
 
-The current v0.1 scope is intentionally narrow: Google Chrome; MetaMask, OKX Wallet, Phantom, and Binance Wallet; and Windows AMD64, macOS ARM64, and Linux AMD64. The immediate goal is a stable, reproducible Black Hat Europe CFP demonstration. All four core wallets complete the full encrypted-data-to-mnemonic recovery path. Trust Wallet password-mode recovery is additionally implemented as a platform-independent path and has been validated on Linux. The current Windows test profile uses Windows Hello instead of password mode and is documented as a separate authentication boundary.
+The current v0.1 scope is intentionally narrow: Google Chrome; MetaMask, OKX Wallet, Phantom, Binance Wallet, and Trust Wallet; and Windows AMD64, macOS ARM64, and Linux AMD64. The immediate goal is a stable, reproducible Black Hat Europe CFP demonstration. All five wallets complete the full encrypted-data-to-mnemonic recovery path when configured for wallet-password login. Trust Wallet has additionally been tested with Windows Hello: its encrypted passkey bridge is preserved and inspected, while recovery reports the platform-authentication dependency as unsupported instead of treating it as a wrong password.
 
 > Use this tool only on systems and wallet data that you own or are explicitly authorized to test. A recovered mnemonic grants control over wallet assets.
 
@@ -55,7 +55,7 @@ Output files are never intentionally overwritten. `.hwd` and recovery files are 
 
 ## Current `.hwd` schema (v1)
 
-The bundle uses schema version 1. MetaMask and the structurally different, device-bound OKX Wallet format validated this public record contract before it was frozen; Phantom, Binance, and the Trust Wallet password-mode implementation subsequently fit the same contract without changes. The bundle contains only wallet-specific encrypted Vault records, recovery-critical collection context, and source labels. It does not contain the copied LevelDB directory or a normalized cryptographic model. Each record includes:
+The bundle uses schema version 1. MetaMask and the structurally different, device-bound OKX Wallet format validated this public record contract before it was frozen; Phantom, Binance, and both Trust Wallet authentication shapes subsequently fit the same contract without changes. The bundle contains only wallet-specific encrypted Vault records, recovery-critical collection context, and source labels. It does not contain the copied LevelDB directory or a normalized cryptographic model. Each record includes:
 
 - a deterministic Vault ID;
 - wallet, browser, non-absolute profile label, and wallet-specific format;
@@ -82,6 +82,7 @@ Recovery:
 - `internal/wallet/phantom` independently owns Phantom master-key/seed extraction, two-layer decryption, and entropy-to-mnemonic recovery.
 - `internal/wallet/binance` independently owns Binance keyring-Vault extraction, PBKDF2/AES-GCM decryption, and HD-keyring recovery.
 - `internal/wallet/trust` owns Trust Wallet record aggregation, the password-derived Vault path, Wallet Core StoredKey decryption, and mnemonic recovery.
+- `internal/wallet` defines the small shared authentication vocabulary and unsupported-authentication result used consistently by wallet implementations and the CLI.
 - `internal/bundle` owns `.hwd` validation and writing.
 - `internal/recovery` owns password candidate scheduling and result aggregation.
 - `internal/app` connects those components to the single CLI binary.
@@ -114,9 +115,9 @@ The Trust Wallet password path, Wallet Core StoredKey format, and Windows Hello/
 ## v0.1 limitations
 
 - Google Chrome only; no Firefox or other Chromium browsers.
-- MetaMask, OKX Wallet, Phantom, and Binance Wallet are implemented across the core CFP matrix; all four complete the full recovery path.
-- Trust Wallet password-mode collection and recovery are implemented without an OS-specific dependency and validated on Linux; a Windows password-mode Profile should follow the same recovery path but has not yet received real-environment acceptance testing.
-- The current Windows Hello-enabled Trust Wallet Profile cannot be recovered from its offline LevelDB copy alone because the WebAuthn `userHandle` secret is not stored there.
+- MetaMask, OKX Wallet, Phantom, Binance Wallet, and Trust Wallet password mode are implemented across the core CFP matrix; all five complete the full recovery path.
+- Trust Wallet password-mode collection and recovery are validated on Windows AMD64, macOS ARM64, and Linux AMD64.
+- A Windows Hello-enabled Trust Wallet Profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone.
 - Chrome must be closed before collection.
 - Current logical LevelDB records only; overwritten-record recovery is out of scope.
 - No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct Vault JSON input.

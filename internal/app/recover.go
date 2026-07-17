@@ -63,6 +63,11 @@ func runRecover(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	}
 	outcome := recovery.Run(loaded.Vaults, candidates, attemptRecovery)
 	for _, failure := range outcome.Failures {
+		var unsupported *wallet.UnsupportedAuthenticationError
+		if errors.As(failure.Err, &unsupported) {
+			fmt.Fprintf(stderr, "[WARN] %s/%s recovery was skipped: %v\n", failure.Record.Wallet, failure.Record.ID, unsupported)
+			continue
+		}
 		fmt.Fprintf(stderr, "[WARN] %s/%s was not recovered: %v\n", failure.Record.Wallet, failure.Record.ID, failure.Err)
 	}
 	if len(outcome.Matches) == 0 {

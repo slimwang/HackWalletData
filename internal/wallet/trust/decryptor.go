@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/slimwang/HackWalletData/internal/wallet"
+
 	"golang.org/x/crypto/pbkdf2"
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/crypto/sha3"
@@ -34,6 +36,14 @@ type vaultState struct {
 }
 
 func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
+	if parsed.Authentication == wallet.AuthenticationWebAuthnPlatform {
+		// Trust Wallet 2.91.2 decrypts passkey:vault with a password derived
+		// from the WebAuthn response.userHandle. The extension LevelDB stores
+		// the encrypted bridge and its PBKDF2 salt, but not that userHandle.
+		return DecryptedState{}, &wallet.UnsupportedAuthenticationError{
+			Method: wallet.AuthenticationWebAuthnPlatform,
+		}
+	}
 	unlockSecret := deriveUnlockSecret(password, parsed.PasswordSalt)
 	vaultKey := pbkdf2.Key([]byte(unlockSecret), parsed.VaultSalt, vaultIterations, 32, sha256.New)
 	defer clearBytes(vaultKey)

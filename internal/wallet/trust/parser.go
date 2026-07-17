@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/slimwang/HackWalletData/internal/wallet"
 )
 
 const (
@@ -14,9 +16,12 @@ const (
 	ExtensionID = "egjidjbpglichdcondbcbdnbeeppgdph"
 	Format      = "trust-wallet-extension-v2"
 
-	PasswordKDFStorageKey = "trust:pbkdf2"
-	VaultStorageKey       = "trust:vault"
-	WalletIDsKeyPrefix    = "trust:wallets:"
+	PasswordKDFStorageKey  = "trust:pbkdf2"
+	VaultStorageKey        = "trust:vault"
+	WalletIDsKeyPrefix     = "trust:wallets:"
+	StoreStorageKey        = "trust:store"
+	PasskeyVaultStorageKey = "passkey:vault"
+	PasskeyKDFStorageKey   = "trust:passkeys:pbkdf2"
 
 	passwordIterations = 20000
 	passwordKeyBytes   = 512
@@ -62,12 +67,13 @@ type storedKeyCrypto struct {
 }
 
 type ParsedVault struct {
-	PasswordSalt []byte
-	VaultData    []byte
-	VaultIV      []byte
-	VaultSalt    []byte
-	WalletLists  map[string][]string
-	StoredKeys   map[string]ParsedStoredKey
+	Authentication wallet.AuthenticationMethod
+	PasswordSalt   []byte
+	VaultData      []byte
+	VaultIV        []byte
+	VaultSalt      []byte
+	WalletLists    map[string][]string
+	StoredKeys     map[string]ParsedStoredKey
 }
 
 type ParsedStoredKey struct {
@@ -87,10 +93,11 @@ type ParsedStoredKey struct {
 }
 
 type Inspection struct {
-	Password    PasswordInspection    `json:"password_derivation"`
-	Vault       VaultInspection       `json:"vault_encryption"`
-	WalletLists int                   `json:"wallet_list_count"`
-	StoredKeys  []StoredKeyInspection `json:"stored_keys"`
+	Authentication wallet.AuthenticationMethod `json:"authentication"`
+	Password       PasswordInspection          `json:"password_derivation"`
+	Vault          VaultInspection             `json:"vault_encryption"`
+	WalletLists    int                         `json:"wallet_list_count"`
+	StoredKeys     []StoredKeyInspection       `json:"stored_keys"`
 }
 
 type PasswordInspection struct {
@@ -131,6 +138,19 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	}
 	if len(envelope.Records) == 0 {
 		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains no records")
+	}
+	authentication := wallet.AuthenticationPassword
+	_, hasPasskeyVault := envelope.Records[PasskeyVaultStorageKey]
+	_, hasPasskeyKDF := envelope.Records[PasskeyKDFStorageKey]
+	if hasPasskeyVault != hasPasskeyKDF {
+		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains an incomplete passkey bridge")
+	}
+	storeActive, storeKnown := parseStoreAuthentication(envelope.Records[StoreStorageKey])
+	if storeKnown && storeActive && !hasPasskeyVault {
+		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault is missing the active passkey bridge")
+	}
+	if (storeKnown && storeActive) || (!storeKnown && hasPasskeyVault) {
+		authentication = wallet.AuthenticationWebAuthnPlatform
 	}
 
 	passwordRaw, err := requiredRecord(envelope.Records, PasswordKDFStorageKey)
@@ -218,17 +238,43 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	}
 
 	return ParsedVault{
-		PasswordSalt: passwordSalt,
-		VaultData:    vaultData,
-		VaultIV:      vaultIV,
-		VaultSalt:    vaultSalt,
-		WalletLists:  walletLists,
-		StoredKeys:   storedKeys,
+		Authentication: authentication,
+		PasswordSalt:   passwordSalt,
+		VaultData:      vaultData,
+		VaultIV:        vaultIV,
+		VaultSalt:      vaultSalt,
+		WalletLists:    walletLists,
+		StoredKeys:     storedKeys,
 	}, nil
+}
+
+func parseStoreAuthentication(raw json.RawMessage) (active, known bool) {
+	if len(raw) == 0 {
+		return false, false
+	}
+	decoded, err := decodeStoredJSON(raw)
+	if err != nil {
+		return false, false
+	}
+	var persisted []json.RawMessage
+	if err := json.Unmarshal(decoded, &persisted); err != nil || len(persisted) < 3 {
+		return false, false
+	}
+	var state struct {
+		Settings struct {
+			PasskeyID json.RawMessage `json:"passkeyId"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(persisted[2], &state); err != nil {
+		return false, false
+	}
+	value := strings.TrimSpace(string(state.Settings.PasskeyID))
+	return value != "" && value != "null" && value != `""`, true
 }
 
 func Inspect(parsed ParsedVault) Inspection {
 	inspection := Inspection{
+		Authentication: parsed.Authentication,
 		Password: PasswordInspection{
 			KDF: "pbkdf2-hmac-sha512", Iterations: passwordIterations,
 			DerivedKeyBytes: passwordKeyBytes, SaltBytes: len(parsed.PasswordSalt),

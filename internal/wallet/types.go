@@ -13,6 +13,25 @@ type Warning struct {
 	Message string `json:"message"`
 }
 
+type AuthenticationMethod string
+
+const (
+	AuthenticationPassword         AuthenticationMethod = "password"
+	AuthenticationWebAuthnPlatform AuthenticationMethod = "webauthn-platform"
+)
+
+// UnsupportedAuthenticationError means the Vault was collected and parsed,
+// but recovery requires an authentication provider that this build cannot use.
+// Wallet implementations identify their own storage format and return this
+// common error so the application can handle the outcome consistently.
+type UnsupportedAuthenticationError struct {
+	Method AuthenticationMethod
+}
+
+func (err *UnsupportedAuthenticationError) Error() string {
+	return fmt.Sprintf("authentication method %q is not supported", err.Method)
+}
+
 type VaultRecord struct {
 	ID        string          `json:"id"`
 	Wallet    string          `json:"wallet"`

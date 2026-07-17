@@ -32,6 +32,19 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		}
 		records[key] = append(json.RawMessage(nil), value...)
 	}
+	for _, key := range []string{StoreStorageKey, PasskeyVaultStorageKey, PasskeyKDFStorageKey} {
+		value, err := db.Get([]byte(key), nil)
+		if errors.Is(err, leveldb.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("read Trust Wallet %s: %w", key, err)
+		}
+		if !json.Valid(value) {
+			return nil, nil, fmt.Errorf("Trust Wallet %s is not valid JSON", key)
+		}
+		records[key] = append(json.RawMessage(nil), value...)
+	}
 
 	var warnings []wallet.Warning
 	foundList := false
