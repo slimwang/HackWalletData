@@ -12,6 +12,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
+	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
 )
 
 func runCollect(args []string, stdout, stderr io.Writer) int {
@@ -35,6 +36,7 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), map[string]string{
 		metamask.Name: metamask.ExtensionID,
 		okx.Name:      okx.ExtensionID,
+		phantom.Name:  phantom.ExtensionID,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
@@ -56,6 +58,8 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 			extracted, extractionWarnings, err = metamask.Extract(target.TempDir, target.Browser, target.Profile)
 		case okx.Name:
 			extracted, extractionWarnings, err = okx.Extract(target.TempDir, target.Browser, target.Profile)
+		case phantom.Name:
+			extracted, extractionWarnings, err = phantom.Extract(target.TempDir, target.Browser, target.Profile)
 		default:
 			err = fmt.Errorf("unsupported collected wallet %q", target.Wallet)
 		}
