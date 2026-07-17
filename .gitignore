@@ -2,3 +2,8 @@ poc/
 *.exe
 .gocache
 .DS_Store
+
+# Generated files may contain encrypted wallet material or recovered secrets.
+HackWalletData
+*.hwd
+recovered*.json

@@ -114,6 +114,43 @@ func TestExtractorDoesNotModifyCopiedLevelDB(t *testing.T) {
 	}
 }
 
+func TestExtractorSupportsAggregatedExtensionState(t *testing.T) {
+	dir := t.TempDir()
+	db, err := leveldb.OpenFile(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := makeTestVault(t, "password", testMnemonic, 600000)
+	state, err := json.Marshal(map[string]any{
+		"KeyringController":     map[string]any{"vault": string(raw)},
+		"PreferencesController": map[string]any{"selectedAddress": "0x0"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Put([]byte("data"), state, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	records, _, err := Extract(dir, "chrome", "Default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("expected one record, got %d", len(records))
+	}
+	parsed, err := Parse(records[0].RawVault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Iterations != 600000 {
+		t.Fatalf("unexpected iteration count: %d", parsed.Iterations)
+	}
+}
+
 func makeTestVault(t *testing.T, password string, mnemonic any, iterations int) json.RawMessage {
 	t.Helper()
 	plaintext, err := json.Marshal([]map[string]any{{

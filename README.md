@@ -1,0 +1,115 @@
+# HackWalletData
+
+HackWalletData is a research tool that collects encrypted browser-extension wallet Vaults and recovers checksum-valid mnemonic phrases when supplied with the correct wallet password.
+
+The current v0.1 scope is intentionally narrow: Google Chrome, MetaMask, and Windows AMD64, macOS ARM64, and Linux AMD64. The immediate goal is a stable, reproducible Black Hat Europe CFP demonstration. Additional wallets will be added only after each one completes the full encrypted-data-to-mnemonic recovery path.
+
+> Use this tool only on systems and wallet data that you own or are explicitly authorized to test. A recovered mnemonic grants control over wallet assets.
+
+## Build
+
+Go 1.26 or newer is required by the current module:
+
+```console
+go build -o HackWalletData ./cmd/HackWalletData
+```
+
+Release metadata can be injected with `-ldflags` later; development builds report version `dev`.
+
+## Usage
+
+Chrome must be fully closed before collection in v0.1. Running the binary without a command is equivalent to `collect`:
+
+```console
+HackWalletData
+HackWalletData collect
+HackWalletData collect -o case.hwd
+```
+
+The default output is `Vaults.hwd`. Collection scans every Chrome profile for every currently supported wallet extension, copies each matching LevelDB directory into an isolated temporary directory, extracts current logical Vault records, writes the bundle, and removes the temporary directory. It never opens the source LevelDB for writing.
+
+Inspect an encrypted bundle without attempting recovery:
+
+```console
+HackWalletData inspect Vaults.hwd
+```
+
+Recover with one password or a file containing one candidate per line:
+
+```console
+HackWalletData recover --password 'wallet password' Vaults.hwd
+HackWalletData recover --password-file passwords.txt Vaults.hwd
+HackWalletData recover --password-file passwords.txt -o recovered.json Vaults.hwd
+```
+
+When neither password option is supplied, HackWalletData prompts on an interactive terminal. `--password` and `--password-file` are mutually exclusive. Password-file recovery includes the matched password in its JSON result; single-password recovery does not.
+
+Other commands are deliberately minimal:
+
+```console
+HackWalletData version
+HackWalletData --help
+```
+
+Output files are never intentionally overwritten. `.hwd` and recovery files are created through a same-directory temporary file, synchronized, and renamed; Unix permissions are `0600`.
+
+## Current `.hwd` schema (draft v1)
+
+The current bundle uses schema version 1, but the contract remains a draft until MetaMask and one structurally different wallet have both validated it. The bundle contains only extracted encrypted Vault records and source labels. It does not contain the copied LevelDB directory or a normalized cryptographic model. Each record includes:
+
+- a deterministic Vault ID;
+- wallet, browser, non-absolute profile label, and wallet-specific format;
+- the raw encrypted Vault JSON;
+- SHA-256 of the compact raw Vault JSON;
+- optional extraction warnings.
+
+The raw Vault is the source of truth. `inspect` and `recover` invoke the wallet-specific parser each time, and bundle loading rejects an invalid Vault hash.
+
+## Internal boundaries
+
+```text
+Collection:
+Chrome Collector -> temporary LevelDB copy -> Wallet Extractor -> VaultRecord -> .hwd
+
+Recovery:
+.hwd -> Wallet Parser -> Password Candidates -> Wallet Decryptor
+     -> Wallet Recovery -> checksum-valid mnemonic
+```
+
+- `internal/collector/chrome` discovers profiles and copies LevelDB files. It does not parse wallet records or decrypt data.
+- `internal/wallet/metamask` owns MetaMask extraction, Vault parsing, decryption, and mnemonic recovery.
+- `internal/bundle` owns `.hwd` validation and writing.
+- `internal/recovery` owns password candidate scheduling and result aggregation.
+- `internal/app` connects those components to the single CLI binary.
+
+## Exit codes
+
+| Code | Meaning |
+| ---: | --- |
+| 0 | Complete success |
+| 1 | Execution failed with no valid result |
+| 2 | Command-line usage error |
+| 3 | Partial success with a valid result produced |
+
+## Verification
+
+Run the automated suite with:
+
+```console
+go test ./...
+go test -race ./...
+go vet ./...
+```
+
+The current real-environment matrix is recorded in [docs/CFP_TEST_MATRIX.md](docs/CFP_TEST_MATRIX.md).
+
+## v0.1 limitations
+
+- Google Chrome only; no Firefox or other Chromium browsers.
+- MetaMask is the only wallet implemented today.
+- Chrome must be closed before collection.
+- Current logical LevelDB records only; overwritten-record recovery is out of scope.
+- No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct Vault JSON input.
+- Legacy MetaMask Vault formats are best-effort and do not block the CFP demo.
+
+An `.hwd` file still contains sensitive encrypted wallet material. Store and transfer it accordingly, and never commit it to source control.
