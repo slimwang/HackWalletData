@@ -95,7 +95,7 @@ Coinbase Wallet uses Chrome IndexedDB rather than `Local Extension Settings`. It
 
 One password file containing the six wallet passwords recovered all six Vaults from the same macOS-produced bundle with exit 0. Every result matched the expected checksum-valid mnemonic.
 
-The three laboratory Profiles did not all use the same capitalization in their Coinbase password. Each was tested against its locally configured correct password as well as an unrelated wrong password; the difference is environment setup, not a platform-dependent recovery rule.
+The three laboratory Profiles now use the same Coinbase test password. Each current Vault was freshly collected and verified against that password; the previous capitalization variant and an unrelated wrong password both produced no mnemonic.
 
 All six producer/consumer directions were then repeated with Coinbase present. Mac and Linux bundles each recovered six wallets with exit 0 on both other systems. The Windows bundle recovered six wallets on macOS and Linux and returned exit 3 only because it also contains the already documented Windows Hello Trust Profile; the Coinbase record recovered successfully in both cases.
 
