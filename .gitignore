@@ -7,3 +7,4 @@ poc/
 HackWalletData
 *.hwd
 recovered*.json
+dist/
