@@ -85,7 +85,7 @@ The Windows-produced bundle was recovered on macOS, and the macOS-produced bundl
 
 ## Coinbase Wallet end-to-end
 
-Coinbase Wallet uses Chrome IndexedDB rather than `Local Extension Settings`. Its `walletExt/secrets/secrets-id` record contains per-account encrypted mnemonic values. Each current entry uses a separate 32-byte salt and 12-byte IV; PBKDF2-HMAC-SHA256 derives a 32-byte AES-GCM key with 300000 iterations.
+MetaMask and Coinbase Wallet both ultimately use LevelDB. MetaMask uses the `chrome.storage.local` backing store under `Local Extension Settings`; Coinbase uses a separate Chrome IndexedDB LevelDB with `idb_cmp1` keys and V8-serialized values. Its `walletExt/secrets/secrets-id` record contains per-account encrypted mnemonic values. Each current entry uses a separate 32-byte salt and 12-byte IV; PBKDF2-HMAC-SHA256 derives a 32-byte AES-GCM key with 300000 iterations.
 
 | Platform | Coinbase | Collect | Source unchanged | Inspect | Correct password | Wrong password |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -139,6 +139,6 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 
 - Convert these results into the final demo script and CFP evidence table.
 
-The original three-wallet target is complete, Binance adds a fourth full cross-platform implementation, Trust adds a fifth password-mode implementation across all three target platforms plus a real Windows Hello boundary case, and Coinbase adds a sixth implementation with a different Chrome storage backend. The `.hwd` v1 public record shape and core CLI remain frozen: all implementations use wallet-specific `RawVault` JSON without changing the common `VaultRecord` fields or adding a public normalized cryptographic model.
+The original three-wallet target is complete, Binance adds a fourth full cross-platform implementation, Trust adds a fifth password-mode implementation across all three target platforms plus a real Windows Hello boundary case, and Coinbase adds a sixth implementation with a different Chrome storage model and LevelDB record encoding. The `.hwd` v1 public record shape and core CLI remain frozen: all implementations use wallet-specific `RawVault` JSON without changing the common `VaultRecord` fields or adding a public normalized cryptographic model.
 
 Windows ARM64 real-machine validation, formal release checksums, GoReleaser, final acknowledgements/license text, and public Git-history cleanup remain post-CFP release work.

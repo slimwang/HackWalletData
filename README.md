@@ -107,6 +107,7 @@ go vet ./...
 ```
 
 The current real-environment matrix is recorded in [docs/CFP_TEST_MATRIX.md](docs/CFP_TEST_MATRIX.md).
+The MetaMask `chrome.storage.local` LevelDB layouts, browser-passworder Vault format, PBKDF2/AES-GCM recovery, and cross-platform security implications are documented in [docs/METAMASK_TECHNICAL_ANALYSIS.md](docs/METAMASK_TECHNICAL_ANALYSIS.md).
 The OKX storage format, device-bound key derivation, recovery formula, implementation choices, and security implications are documented in [docs/OKX_TECHNICAL_ANALYSIS.md](docs/OKX_TECHNICAL_ANALYSIS.md).
 The Phantom encrypted-storage format, two-layer key hierarchy, scrypt/SecretBox recovery, and entropy conversion are documented in [docs/PHANTOM_TECHNICAL_ANALYSIS.md](docs/PHANTOM_TECHNICAL_ANALYSIS.md).
 The Binance keyring-Vault format, browser-passworder encryption flow, HD-keyring schema, and cross-platform recovery are documented in [docs/BINANCE_TECHNICAL_ANALYSIS.md](docs/BINANCE_TECHNICAL_ANALYSIS.md).
