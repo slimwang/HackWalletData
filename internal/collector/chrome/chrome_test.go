@@ -30,7 +30,9 @@ func TestCollectFromBaseCopiesTargetsWithoutModifyingSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := readDirectory(t, source)
-	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]string{"wallet": extensionID})
+	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
+		"wallet": {ID: extensionID, Storage: LocalExtensionSettings},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +52,39 @@ func TestCollectFromBaseCopiesTargetsWithoutModifyingSource(t *testing.T) {
 	after := readDirectory(t, source)
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("collection modified source files")
+	}
+}
+
+func TestCollectFromBaseCopiesIndexedDBTarget(t *testing.T) {
+	base := t.TempDir()
+	extensionID := "extension-id"
+	source := filepath.Join(base, "Default", "IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
+	if err := os.MkdirAll(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := leveldb.OpenFile(source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Put([]byte("binary-key"), []byte("binary-value"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
+		"wallet": {ID: extensionID, Storage: IndexedDB},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if len(warnings) != 0 || len(targets) != 1 {
+		t.Fatalf("targets=%#v warnings=%#v", targets, warnings)
+	}
+	if !isLevelDBDir(targets[0].TempDir) {
+		t.Fatal("copied IndexedDB target is not a LevelDB directory")
 	}
 }
 

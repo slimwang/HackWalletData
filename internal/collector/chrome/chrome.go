@@ -21,6 +21,18 @@ type CollectedTarget struct {
 	TempDir string
 }
 
+type StorageKind string
+
+const (
+	LocalExtensionSettings StorageKind = "local-extension-settings"
+	IndexedDB              StorageKind = "indexeddb"
+)
+
+type ExtensionLocation struct {
+	ID      string
+	Storage StorageKind
+}
+
 type Warning struct {
 	Code    string
 	Message string
@@ -31,15 +43,15 @@ type fileState struct {
 	ModTime time.Time
 }
 
-func Collect(ctx context.Context, extensionIDs map[string]string) ([]CollectedTarget, []Warning, func() error, error) {
+func Collect(ctx context.Context, extensions map[string]ExtensionLocation) ([]CollectedTarget, []Warning, func() error, error) {
 	baseDir, err := userDataDir()
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return CollectFromBase(ctx, baseDir, extensionIDs)
+	return CollectFromBase(ctx, baseDir, extensions)
 }
 
-func CollectFromBase(ctx context.Context, baseDir string, extensionIDs map[string]string) ([]CollectedTarget, []Warning, func() error, error) {
+func CollectFromBase(ctx context.Context, baseDir string, extensions map[string]ExtensionLocation) ([]CollectedTarget, []Warning, func() error, error) {
 	info, err := os.Stat(baseDir)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("Chrome user data directory is unavailable: %w", err)
@@ -59,8 +71,8 @@ func CollectFromBase(ctx context.Context, baseDir string, extensionIDs map[strin
 		_ = cleanup()
 		return nil, nil, nil, err
 	}
-	walletNames := make([]string, 0, len(extensionIDs))
-	for name := range extensionIDs {
+	walletNames := make([]string, 0, len(extensions))
+	for name := range extensions {
 		walletNames = append(walletNames, name)
 	}
 	sort.Strings(walletNames)
@@ -73,7 +85,11 @@ func CollectFromBase(ctx context.Context, baseDir string, extensionIDs map[strin
 				_ = cleanup()
 				return nil, nil, nil, err
 			}
-			extensionDir := filepath.Join(baseDir, profile, "Local Extension Settings", extensionIDs[walletName])
+			extensionDir, err := extensionStorageDir(baseDir, profile, extensions[walletName])
+			if err != nil {
+				_ = cleanup()
+				return nil, nil, nil, err
+			}
 			if !isLevelDBDir(extensionDir) {
 				continue
 			}
@@ -81,7 +97,7 @@ func CollectFromBase(ctx context.Context, baseDir string, extensionIDs map[strin
 			if err := copyConsistentDirectory(extensionDir, destination); err != nil {
 				warnings = append(warnings, Warning{
 					Code:    "collection_failed",
-					Message: fmt.Sprintf("%s/%s could not be copied consistently: %v", BrowserName, profile, err),
+					Message: fmt.Sprintf("%s/%s/%s could not be copied consistently: %v", BrowserName, profile, walletName, err),
 				})
 				_ = os.RemoveAll(destination)
 				continue
@@ -95,6 +111,20 @@ func CollectFromBase(ctx context.Context, baseDir string, extensionIDs map[strin
 		}
 	}
 	return targets, warnings, cleanup, nil
+}
+
+func extensionStorageDir(baseDir, profile string, location ExtensionLocation) (string, error) {
+	if location.ID == "" {
+		return "", fmt.Errorf("Chrome extension ID is empty")
+	}
+	switch location.Storage {
+	case LocalExtensionSettings:
+		return filepath.Join(baseDir, profile, "Local Extension Settings", location.ID), nil
+	case IndexedDB:
+		return filepath.Join(baseDir, profile, "IndexedDB", "chrome-extension_"+location.ID+"_0.indexeddb.leveldb"), nil
+	default:
+		return "", fmt.Errorf("unsupported Chrome extension storage kind %q", location.Storage)
+	}
 }
 
 func userDataDir() (string, error) {

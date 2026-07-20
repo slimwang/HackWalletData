@@ -11,6 +11,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/collector/chrome"
 	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/slimwang/HackWalletData/internal/wallet/binance"
+	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
@@ -35,12 +36,13 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), map[string]string{
-		binance.Name:  binance.ExtensionID,
-		metamask.Name: metamask.ExtensionID,
-		okx.Name:      okx.ExtensionID,
-		phantom.Name:  phantom.ExtensionID,
-		trust.Name:    trust.ExtensionID,
+	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), map[string]chrome.ExtensionLocation{
+		binance.Name:  {ID: binance.ExtensionID, Storage: chrome.LocalExtensionSettings},
+		coinbase.Name: {ID: coinbase.ExtensionID, Storage: chrome.IndexedDB},
+		metamask.Name: {ID: metamask.ExtensionID, Storage: chrome.LocalExtensionSettings},
+		okx.Name:      {ID: okx.ExtensionID, Storage: chrome.LocalExtensionSettings},
+		phantom.Name:  {ID: phantom.ExtensionID, Storage: chrome.LocalExtensionSettings},
+		trust.Name:    {ID: trust.ExtensionID, Storage: chrome.LocalExtensionSettings},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
@@ -60,6 +62,8 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		switch target.Wallet {
 		case binance.Name:
 			extracted, extractionWarnings, err = binance.Extract(target.TempDir, target.Browser, target.Profile)
+		case coinbase.Name:
+			extracted, extractionWarnings, err = coinbase.Extract(target.TempDir, target.Browser, target.Profile)
 		case metamask.Name:
 			extracted, extractionWarnings, err = metamask.Extract(target.TempDir, target.Browser, target.Profile)
 		case okx.Name:

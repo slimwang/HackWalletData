@@ -1,8 +1,8 @@
 # CFP Test Matrix
 
-Last updated: 2026-07-17
+Last updated: 2026-07-20
 
-This matrix records tests performed against real Chrome profiles containing MetaMask, OKX Wallet, Phantom, Binance Wallet, and Trust Wallet. Test passwords, Vault contents, and mnemonic phrases are intentionally omitted.
+This matrix records tests performed against real Chrome profiles containing MetaMask, OKX Wallet, Phantom, Binance Wallet, Trust Wallet, and Coinbase Wallet. Test passwords, Vault contents, and mnemonic phrases are intentionally omitted.
 
 ## MetaMask end-to-end
 
@@ -83,6 +83,22 @@ In the current Windows Hello-enabled Profile, `Biometrics.create()` generates a 
 
 The Windows-produced bundle was recovered on macOS, and the macOS-produced bundle was recovered on Windows. Each password-mode Trust Vault produced the same expected checksum-valid mnemonic. The Windows Hello record remained portable and inspectable, but correctly remained unsupported on the other host as well.
 
+## Coinbase Wallet end-to-end
+
+Coinbase Wallet uses Chrome IndexedDB rather than `Local Extension Settings`. Its `walletExt/secrets/secrets-id` record contains per-account encrypted mnemonic values. Each current entry uses a separate 32-byte salt and 12-byte IV; PBKDF2-HMAC-SHA256 derives a 32-byte AES-GCM key with 300000 iterations.
+
+| Platform | Coinbase | Collect | Source unchanged | Inspect | Correct password | Wrong password |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows AMD64 (`win-goad-host`) | 3.141.1 | Pass, six wallets plus the second Trust Profile in one bundle | Pass, all Coinbase IndexedDB file hashes before/after identical | Pass, PBKDF2-SHA256 300000 / AES-GCM / one mnemonic account | Pass, expected checksum-valid mnemonic | Pass, exit 1 and no mnemonic output |
+| macOS 26.5.2 ARM64 | 3.141.1 | Pass, all six wallets in one bundle | Pass, IndexedDB SHA-256 set before/after identical | Pass, PBKDF2-SHA256 300000 / AES-GCM / one mnemonic account | Pass, expected checksum-valid mnemonic | Pass, exit 1 and no mnemonic output |
+| Kali Linux AMD64, kernel 6.12.38 | 3.141.1 | Pass, all six wallets in one bundle | Pass, IndexedDB SHA-256 set before/after identical | Pass, PBKDF2-SHA256 300000 / AES-GCM / one mnemonic account | Pass, expected checksum-valid mnemonic | Pass, exit 1 and no mnemonic output |
+
+One password file containing the six wallet passwords recovered all six Vaults from the same macOS-produced bundle with exit 0. Every result matched the expected checksum-valid mnemonic.
+
+The three laboratory Profiles did not all use the same capitalization in their Coinbase password. Each was tested against its locally configured correct password as well as an unrelated wrong password; the difference is environment setup, not a platform-dependent recovery rule.
+
+All six producer/consumer directions were then repeated with Coinbase present. Mac and Linux bundles each recovered six wallets with exit 0 on both other systems. The Windows bundle recovered six wallets on macOS and Linux and returned exit 3 only because it also contains the already documented Windows Hello Trust Profile; the Coinbase record recovered successfully in both cases.
+
 ## Cross-platform bundle recovery
 
 | Producer | Consumer | Result |
@@ -94,7 +110,7 @@ The Windows-produced bundle was recovered on macOS, and the macOS-produced bundl
 | macOS ARM64 | Windows AMD64 | Inspect and recovery pass |
 | macOS ARM64 | Linux AMD64 | Inspect and recovery pass |
 
-The same `.hwd` bytes were transferred between systems; no platform conversion was performed. All six producer/consumer directions were exercised independently with OKX, Phantom, and Binance present in the bundles. OKX proves that collection-time device inputs can make a device-bound Vault portable; Phantom proves that a two-layer Vault is portable when all required records are preserved together; Binance confirms direct password-encrypted keyring portability without device context.
+The same `.hwd` bytes were transferred between systems; no platform conversion was performed. All six producer/consumer directions were exercised independently with OKX, Phantom, Binance, Trust, and Coinbase present in the current bundles. OKX proves that collection-time device inputs can make a device-bound Vault portable; Phantom proves that a two-layer Vault is portable when all required records are preserved together; Binance confirms direct password-encrypted keyring portability without device context; Coinbase confirms that exact IndexedDB logical records remain portable without introducing a raw database bundle format.
 
 ## Automated coverage
 
@@ -113,6 +129,7 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 - Binance HD keyring string/numeric-array mnemonic recovery, non-HD exclusion, wrong-password authentication failure, and BIP-39 checksum rejection.
 - Trust multi-record extraction, 512-byte PBKDF2-HMAC-SHA512 compatibility, 16-byte AES-GCM IV, Wallet Core scrypt/Keccak/AES-CTR StoredKey recovery, wrong-password rejection, StoredKey MAC corruption detection, BIP-39 checksum validation, and source immutability.
 - Trust passkey-bridge preservation, shared `webauthn-platform` classification, and typed unsupported-authentication handling without misreporting a password mismatch.
+- Coinbase exact IndexedDB array-key recognition, legacy `idb_cmp1` semantic ordering, V8 string-property parsing, per-account PBKDF2-SHA256/AES-GCM decryption, wrong-password authentication failure, BIP-39 checksum rejection, and source immutability.
 - Collector profile discovery, isolated copy, source immutability, and cleanup.
 - `.hwd` round trip, SHA-256 validation, refusal to overwrite, and temporary-file cleanup.
 - Password-file candidate scheduling and partial-result aggregation.
@@ -122,6 +139,6 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 
 - Convert these results into the final demo script and CFP evidence table.
 
-The original three-wallet target is complete, Binance adds a fourth full cross-platform implementation, and Trust adds a fifth password-mode implementation across all three target platforms plus a real Windows Hello boundary case. The `.hwd` v1 public record shape and core CLI remain frozen: all implementations use wallet-specific `RawVault` JSON without changing the common `VaultRecord` fields or adding a public normalized cryptographic model.
+The original three-wallet target is complete, Binance adds a fourth full cross-platform implementation, Trust adds a fifth password-mode implementation across all three target platforms plus a real Windows Hello boundary case, and Coinbase adds a sixth implementation with a different Chrome storage backend. The `.hwd` v1 public record shape and core CLI remain frozen: all implementations use wallet-specific `RawVault` JSON without changing the common `VaultRecord` fields or adding a public normalized cryptographic model.
 
 Windows ARM64 real-machine validation, formal release checksums, GoReleaser, final acknowledgements/license text, and public Git-history cleanup remain post-CFP release work.

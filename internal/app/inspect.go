@@ -10,6 +10,7 @@ import (
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/slimwang/HackWalletData/internal/wallet/binance"
+	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 	"github.com/slimwang/HackWalletData/internal/wallet/okx"
 	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
@@ -61,6 +62,14 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 			parsed, err := binance.Parse(record.RawVault)
 			if err == nil {
 				item.Details = binance.Inspect(parsed)
+				successes++
+			} else {
+				item.Error = err.Error()
+			}
+		case coinbase.Name:
+			parsed, err := coinbase.Parse(record.RawVault)
+			if err == nil {
+				item.Details = coinbase.Inspect(parsed)
 				successes++
 			} else {
 				item.Error = err.Error()
