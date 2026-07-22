@@ -18,7 +18,7 @@ Release metadata can be injected with `-ldflags` later; development builds repor
 
 ## Usage
 
-Chrome must be fully closed before collection in v0.1. Running the binary without a command is equivalent to `collect`:
+Running the binary without a command is equivalent to `collect`:
 
 ```console
 HackWalletData
@@ -26,7 +26,7 @@ HackWalletData collect
 HackWalletData collect -o case.hwd
 ```
 
-The default output is `Vaults.hwd`. Collection scans every Chrome profile for every currently supported wallet extension, copies each matching LevelDB directory into an isolated temporary directory, extracts current logical Vault records, writes the bundle, and removes the temporary directory. It never opens the source LevelDB for writing.
+The default output is `Vaults.hwd`. Collection scans every Chrome profile for every currently supported wallet extension, copies each matching LevelDB directory into an isolated temporary directory, extracts current logical Vault records, writes the bundle, and removes the temporary directory. Chrome may remain open during collection. The collector never opens the source LevelDB for writing, and it rejects a target copy if the source file set, size, or modification time changes while that target is being copied.
 
 Inspect an encrypted bundle without attempting recovery:
 
@@ -121,7 +121,6 @@ The Coinbase IndexedDB record shape, V8 serialization boundary, per-secret PBKDF
 - Trust Wallet password-mode collection and recovery are validated on Windows AMD64, macOS ARM64, and Linux AMD64.
 - Coinbase Wallet IndexedDB collection and recovery are validated on Windows AMD64, macOS ARM64, and Linux AMD64, including all six cross-platform bundle directions.
 - A Windows Hello-enabled Trust Wallet Profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone.
-- Chrome must be closed before collection.
 - Current logical LevelDB records only; overwritten-record recovery is out of scope.
 - No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct Vault JSON input.
 - Legacy MetaMask Vault formats are best-effort and do not block the CFP demo.

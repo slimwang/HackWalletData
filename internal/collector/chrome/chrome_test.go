@@ -11,7 +11,7 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 )
 
-func TestCollectFromBaseCopiesTargetsWithoutModifyingSource(t *testing.T) {
+func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 	base := t.TempDir()
 	extensionID := "extension-id"
 	source := filepath.Join(base, "Default", "Local Extension Settings", extensionID)
@@ -26,9 +26,7 @@ func TestCollectFromBaseCopiesTargetsWithoutModifyingSource(t *testing.T) {
 	if err := db.Put([]byte("KeyringController"), value, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
+	defer db.Close()
 	before := readDirectory(t, source)
 	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
 		"wallet": {ID: extensionID, Storage: LocalExtensionSettings},
@@ -49,13 +47,28 @@ func TestCollectFromBaseCopiesTargetsWithoutModifyingSource(t *testing.T) {
 	if !isLevelDBDir(targets[0].TempDir) {
 		t.Fatal("copied target is not a LevelDB directory")
 	}
+	copiedDB, err := leveldb.OpenFile(targets[0].TempDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copiedValue, err := copiedDB.Get([]byte("KeyringController"), nil)
+	if err != nil {
+		_ = copiedDB.Close()
+		t.Fatal(err)
+	}
+	if err := copiedDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(copiedValue, value) {
+		t.Fatalf("copied value = %q, want %q", copiedValue, value)
+	}
 	after := readDirectory(t, source)
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("collection modified source files")
 	}
 }
 
-func TestCollectFromBaseCopiesIndexedDBTarget(t *testing.T) {
+func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 	base := t.TempDir()
 	extensionID := "extension-id"
 	source := filepath.Join(base, "Default", "IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
@@ -69,9 +82,7 @@ func TestCollectFromBaseCopiesIndexedDBTarget(t *testing.T) {
 	if err := db.Put([]byte("binary-key"), []byte("binary-value"), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
+	defer db.Close()
 
 	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
 		"wallet": {ID: extensionID, Storage: IndexedDB},
@@ -85,6 +96,21 @@ func TestCollectFromBaseCopiesIndexedDBTarget(t *testing.T) {
 	}
 	if !isLevelDBDir(targets[0].TempDir) {
 		t.Fatal("copied IndexedDB target is not a LevelDB directory")
+	}
+	copiedDB, err := leveldb.OpenFile(targets[0].TempDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copiedValue, err := copiedDB.Get([]byte("binary-key"), nil)
+	if err != nil {
+		_ = copiedDB.Close()
+		t.Fatal(err)
+	}
+	if err := copiedDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if string(copiedValue) != "binary-value" {
+		t.Fatalf("copied value = %q", copiedValue)
 	}
 }
 
