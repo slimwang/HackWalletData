@@ -9,8 +9,10 @@ import (
 	"github.com/slimwang/HackWalletData/internal/wallet"
 )
 
-var ErrCandidateRejected = errors.New("candidate rejected")
-var ErrNoCandidateMatched = errors.New("no candidate matched")
+var (
+	ErrCandidateRejected  = errors.New("candidate rejected")
+	ErrNoCandidateMatched = errors.New("no candidate matched")
+)
 
 type AttemptFunc func(record wallet.VaultRecord, password string) ([]string, error)
 

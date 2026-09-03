@@ -12,10 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/pbkdf2"
+
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
-	"golang.org/x/crypto/pbkdf2"
 )
 
 const appTestMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

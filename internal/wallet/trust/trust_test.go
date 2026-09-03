@@ -15,11 +15,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
 	"github.com/syndtr/goleveldb/leveldb"
 	"golang.org/x/crypto/pbkdf2"
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/crypto/sha3"
+
+	"github.com/slimwang/HackWalletData/internal/wallet"
 )
 
 const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

@@ -8,7 +8,7 @@ The current v0.1 scope is intentionally narrow: Google Chrome; MetaMask, OKX Wal
 
 ## Build
 
-Go 1.26 or newer is required by the current module:
+Go 1.27 is required by the current module:
 
 ```console
 go build -o HackWalletData ./cmd/HackWalletData

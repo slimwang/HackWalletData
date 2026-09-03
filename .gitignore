@@ -1,10 +1,53 @@
-poc/
+# Project .gitignore — deny-first with an explicit whitelist (self-contained,
+# does not rely on the global ~/.gitignore_global). The leading `*` ignores
+# everything; the `!` rules re-include tracked sources and config; the final
+# section re-blocks generated, secret, and local-only artifacts.
+
+# --- Ignore everything by default ---
+*
+
+# --- Whitelist: keep directories traversable and track sources + config ---
+!*/
+!.gitignore
+!.gitattributes
+!.editorconfig
+!.golangci.yml
+!justfile
+!AGENTS.md
+!CLAUDE.md
+!README.md
+!LICENSE
+!SECURITY.md
+!CONTRIBUTING.md
+!/docs/*.md
+!*.go
+!go.mod
+!go.sum
+!*.yml
+!*.yaml
+
+# --- Re-block generated / secret / local-only artifacts (override the whitelist) ---
+
+# Compiled CLI and cross-compiled release binaries.
+/HackWalletData
 *.exe
-.gocache
-.DS_Store
+/dist/
+
+# Test, coverage, and profiling output.
+/coverage.out
+/coverage.html
+*.test
+*.prof
+.gocache/
 
 # Generated files may contain encrypted wallet material or recovered secrets.
-HackWalletData
 *.hwd
 recovered*.json
-dist/
+
+# Local scratch, editor, and IDE state.
+/poc/
+.idea/
+.vscode/
+
+# Design docs (RFCs) are kept local, not published to the remote.
+/rfcs/

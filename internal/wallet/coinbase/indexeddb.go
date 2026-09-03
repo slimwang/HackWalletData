@@ -52,7 +52,7 @@ func (indexedDBComparer) Name() string { return "idb_cmp1" }
 
 func (indexedDBComparer) Separator(_, _, _ []byte) []byte { return nil }
 
-func (indexedDBComparer) Successor(_ []byte, _ []byte) []byte { return nil }
+func (indexedDBComparer) Successor(_, _ []byte) []byte { return nil }
 
 type keyPrefix struct {
 	databaseID    uint64

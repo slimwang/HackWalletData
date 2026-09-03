@@ -9,7 +9,7 @@ import (
 const (
 	Name        = "metamask"
 	ExtensionID = "nkbihfbeogaeaoehlefnkodbefgpgknn"
-	Format      = "keyring-controller-vault"
+	Format      = "metamask-keyring-controller-vault-v1"
 )
 
 type vaultJSON struct {
