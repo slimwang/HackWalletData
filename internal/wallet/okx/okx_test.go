@@ -76,7 +76,7 @@ func TestParserRejectsMissingRequiredDeviceFactor(t *testing.T) {
 		t.Fatal(err)
 	}
 	envelope.DeviceContext.CPUModel = ""
-	raw, _ = json.Marshal(envelope)
+	raw = mustMarshal(t, envelope)
 	parsed, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -227,4 +227,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

@@ -119,7 +119,7 @@ func TestParseRejectsUnrelatedIndexedDBRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	envelope.RecordKeyBase64 = base64.StdEncoding.EncodeToString(utf16BE("another-id"))
-	modified, _ := json.Marshal(envelope)
+	modified := mustMarshal(t, envelope)
 	if _, err := Parse(modified); err == nil {
 		t.Fatal("expected an unrelated IndexedDB key to be rejected")
 	}
@@ -220,4 +220,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

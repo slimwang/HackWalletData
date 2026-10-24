@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # Windows runners default to pwsh, which re-tokenizes -coverprofile=coverage.out
+    # and leaves go test reading ".out" as a package path.
+    shell: bash
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

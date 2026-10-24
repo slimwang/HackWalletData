@@ -1,7 +1,7 @@
 package trust
 
 import (
-	"fmt"
+	"errors"
 	"strings"
 
 	"github.com/tyler-smith/go-bip39"
@@ -22,7 +22,7 @@ func Recover(state DecryptedState) ([]string, error) {
 		mnemonics = append(mnemonics, mnemonic)
 	}
 	if len(mnemonics) == 0 {
-		return nil, fmt.Errorf("decrypted Trust Wallet StoredKeys contain no checksum-valid mnemonic")
+		return nil, errors.New("decrypted Trust Wallet StoredKeys contain no checksum-valid mnemonic")
 	}
 	return mnemonics, nil
 }

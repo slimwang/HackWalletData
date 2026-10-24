@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -68,7 +69,7 @@ func NewVaultRecord(walletName, browser, profile, format string, raw []byte) (Va
 
 func (record VaultRecord) Validate() error {
 	if record.ID == "" || record.Wallet == "" || record.Format == "" {
-		return fmt.Errorf("vault record is missing identity fields")
+		return errors.New("vault record is missing identity fields")
 	}
 	if !json.Valid(record.RawVault) {
 		return fmt.Errorf("vault %s contains invalid raw JSON", record.ID)

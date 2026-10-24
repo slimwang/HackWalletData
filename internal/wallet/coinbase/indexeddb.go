@@ -228,10 +228,7 @@ func compareEncodedIDBKey(a, b []byte) (int, []byte, []byte, bool) {
 		if !okA || !okB {
 			return 0, nil, nil, false
 		}
-		shared := countA
-		if countB < shared {
-			shared = countB
-		}
+		shared := min(countB, countA)
 		for range shared {
 			result, nextA, nextB, ok := compareEncodedIDBKey(restA, restB)
 			if !ok || result != 0 {
@@ -282,14 +279,28 @@ func compareEncodedString(a, b []byte) (int, []byte, []byte, bool) {
 }
 
 func compareLengthPrefixedBytes(a, b []byte, width int) (int, []byte, []byte, bool) {
-	lengthA, restA, okA := takeUvarint(a)
-	lengthB, restB, okB := takeUvarint(b)
-	if !okA || !okB || lengthA > uint64(len(restA)/width) || lengthB > uint64(len(restB)/width) {
+	bytesA, restA, okA := takeLengthPrefixedRun(a, width)
+	bytesB, restB, okB := takeLengthPrefixedRun(b, width)
+	if !okA || !okB {
 		return 0, nil, nil, false
 	}
-	bytesA := int(lengthA) * width
-	bytesB := int(lengthB) * width
 	return bytes.Compare(restA[:bytesA], restB[:bytesB]), restA[bytesA:], restB[bytesB:], true
+}
+
+// takeLengthPrefixedRun reads an element count and converts it to a byte run,
+// rejecting any count that does not fit in the bytes that follow it.
+//
+//nolint:gosec // G115: capacity is a non-negative int, and count is compared against it before the conversion.
+func takeLengthPrefixedRun(value []byte, width int) (int, []byte, bool) {
+	count, rest, ok := takeUvarint(value)
+	if !ok {
+		return 0, nil, false
+	}
+	capacity := len(rest) / width
+	if count > uint64(capacity) {
+		return 0, nil, false
+	}
+	return int(count) * width, rest, true
 }
 
 func takeByte(value []byte) (byte, []byte, bool) {

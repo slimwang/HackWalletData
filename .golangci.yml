@@ -85,6 +85,8 @@ linters:
       disabled-checks:
         - dupImport
         - hugeParam
+        # Conflicts with named returns read by deferred cleanup functions.
+        - sloppyReassign
         - ifElseChain
         - octalLiteral
         - exitAfterDefer
@@ -95,6 +97,12 @@ linters:
     govet:
       enable:
         - nilness
+    staticcheck:
+      checks:
+        - all
+        # Every error string here opens with a wallet or browser proper noun
+        # (Chrome, MetaMask, Trust Wallet); ST1005 cannot recognize those.
+        - -ST1005
     errorlint:
       asserts: false
     misspell:

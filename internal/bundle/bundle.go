@@ -52,7 +52,7 @@ func (b Bundle) Validate() error {
 		return fmt.Errorf("unsupported .hwd schema version %d", b.SchemaVersion)
 	}
 	if len(b.Vaults) == 0 {
-		return fmt.Errorf(".hwd contains no vault records")
+		return errors.New(".hwd contains no vault records")
 	}
 	seen := make(map[string]struct{}, len(b.Vaults))
 	for _, record := range b.Vaults {
@@ -81,7 +81,7 @@ func Write(path string, value Bundle) error {
 
 func WriteFile(path string, data []byte) (err error) {
 	if path == "" {
-		return fmt.Errorf("output path is required")
+		return errors.New("output path is required")
 	}
 	if _, statErr := os.Stat(path); statErr == nil {
 		return fmt.Errorf("output file already exists: %s", path)

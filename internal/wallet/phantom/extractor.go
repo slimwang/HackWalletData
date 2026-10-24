@@ -21,13 +21,13 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 
 	encryptionKey, err := db.Get([]byte(EncryptionKeyName), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
-		return nil, nil, fmt.Errorf("no Phantom encryption-key record found")
+		return nil, nil, errors.New("no Phantom encryption-key record found")
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("read Phantom encryption-key record: %w", err)
 	}
 	if !json.Valid(encryptionKey) {
-		return nil, nil, fmt.Errorf("Phantom encryption-key record is not valid JSON")
+		return nil, nil, errors.New("Phantom encryption-key record is not valid JSON")
 	}
 
 	iter := db.NewIterator(nil, nil)
@@ -72,7 +72,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		return nil, nil, err
 	}
 	if len(records) == 0 {
-		return nil, warnings, fmt.Errorf("no supported Phantom seed record found")
+		return nil, warnings, errors.New("no supported Phantom seed record found")
 	}
 	return records, warnings, nil
 }

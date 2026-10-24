@@ -3,6 +3,7 @@ package binance
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -54,13 +55,13 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid Binance Vault JSON: %w", err)
 	}
 	if vault.Data == "" || vault.IV == "" || vault.Salt == "" {
-		return ParsedVault{}, fmt.Errorf("Binance Vault is missing data, iv, or salt")
+		return ParsedVault{}, errors.New("Binance Vault is missing data, iv, or salt")
 	}
 	if !strings.EqualFold(vault.KeyMetadata.Algorithm, "PBKDF2") {
 		return ParsedVault{}, fmt.Errorf("unsupported Binance KDF algorithm %q", vault.KeyMetadata.Algorithm)
 	}
 	if vault.KeyMetadata.Params.Iterations <= 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Binance PBKDF2 iteration count")
+		return ParsedVault{}, errors.New("invalid Binance PBKDF2 iteration count")
 	}
 	data, err := decodeBase64(vault.Data)
 	if err != nil {
@@ -74,14 +75,14 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid Binance iv encoding: %w", err)
 	}
 	if len(iv) == 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Binance iv length 0")
+		return ParsedVault{}, errors.New("invalid Binance iv length 0")
 	}
 	salt, err := decodeBase64(vault.Salt)
 	if err != nil {
 		return ParsedVault{}, fmt.Errorf("invalid Binance salt encoding: %w", err)
 	}
 	if len(salt) == 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Binance salt length 0")
+		return ParsedVault{}, errors.New("invalid Binance salt length 0")
 	}
 	return ParsedVault{
 		Data: data, IV: iv, Salt: salt, Algorithm: vault.KeyMetadata.Algorithm,

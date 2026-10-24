@@ -26,7 +26,7 @@ import (
 const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 
 func TestParseDecryptRecover(t *testing.T) {
-	raw := makeTestEnvelope(t, "correct password", testMnemonic)
+	raw := makeTestEnvelope(t, "correct password")
 	parsed, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestParseDecryptRecover(t *testing.T) {
 }
 
 func TestDecryptRejectsWrongPassword(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "correct", testMnemonic))
+	parsed, err := Parse(makeTestEnvelope(t, "correct"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestDecryptRejectsWrongPassword(t *testing.T) {
 }
 
 func TestStoredKeyMACFailureIsNotPasswordMismatch(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "correct", testMnemonic))
+	parsed, err := Parse(makeTestEnvelope(t, "correct"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestExtractorPreservesRequiredRecordsWithoutModifyingLevelDB(t *testing.T) 
 		t.Fatal(err)
 	}
 	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(makeTestEnvelope(t, "password", testMnemonic), &envelope); err != nil {
+	if err := json.Unmarshal(makeTestEnvelope(t, "password"), &envelope); err != nil {
 		t.Fatal(err)
 	}
 	for key, value := range envelope.Records {
@@ -164,7 +164,7 @@ func TestExtractorPreservesPasskeyBridgeForLaterRecovery(t *testing.T) {
 
 func TestParseRejectsActivePasskeyWithoutCompleteBridge(t *testing.T) {
 	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(makeTestEnvelope(t, "password", testMnemonic), &envelope); err != nil {
+	if err := json.Unmarshal(makeTestEnvelope(t, "password"), &envelope); err != nil {
 		t.Fatal(err)
 	}
 	envelope.Records[StoreStorageKey] = json.RawMessage(`["persist",1,{"settings":{"passkeyId":"credential-id"}}]`)
@@ -211,7 +211,7 @@ func makeTestLevelDB(t *testing.T, extra map[string]json.RawMessage) string {
 		t.Fatal(err)
 	}
 	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(makeTestEnvelope(t, "password", testMnemonic), &envelope); err != nil {
+	if err := json.Unmarshal(makeTestEnvelope(t, "password"), &envelope); err != nil {
 		t.Fatal(err)
 	}
 	for key, value := range envelope.Records {
@@ -230,20 +230,20 @@ func makeTestLevelDB(t *testing.T, extra map[string]json.RawMessage) string {
 	return dir
 }
 
-func makeTestEnvelope(t *testing.T, password, mnemonic string) json.RawMessage {
+func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
 	t.Helper()
 	passwordSalt := []byte("0123456789abcdef0123456789abcdef")
 	unlockSecret := deriveUnlockSecret(password, passwordSalt)
 
-	storedKey := makeTestStoredKey(t, "wallet-one", unlockSecret, mnemonic)
+	storedKey := makeTestStoredKey(t, "wallet-one", unlockSecret, testMnemonic)
 	storedRaw, err := json.Marshal(storedKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	walletListRaw, _ := json.Marshal([]string{"wallet-one"})
+	walletListRaw := mustMarshal(t, []string{"wallet-one"})
 
 	vaultID := "vault-one"
-	vaultPlaintext, _ := json.Marshal(vaultState{VaultID: vaultID, WalletIDsKey: WalletIDsKeyPrefix + vaultID})
+	vaultPlaintext := mustMarshal(t, vaultState{VaultID: vaultID, WalletIDsKey: WalletIDsKeyPrefix + vaultID})
 	vaultSalt := []byte("abcdef0123456789abcdef0123456789")
 	vaultIV := []byte("0123456789abcdef")
 	vaultKey := pbkdf2.Key([]byte(unlockSecret), vaultSalt, vaultIterations, 32, sha256.New)
@@ -255,13 +255,13 @@ func makeTestEnvelope(t *testing.T, password, mnemonic string) json.RawMessage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vaultRaw, _ := json.Marshal(browserVaultJSON{
+	vaultRaw := mustMarshal(t, browserVaultJSON{
 		Data: base64.StdEncoding.EncodeToString(gcm.Seal(nil, vaultIV, vaultPlaintext, nil)),
 		IV:   base64.StdEncoding.EncodeToString(vaultIV), Salt: base64.StdEncoding.EncodeToString(vaultSalt),
 	})
-	passwordRaw, _ := json.Marshal(passwordKDFJSON{Salt: "0x" + hex.EncodeToString(passwordSalt)})
-	quotedVault, _ := json.Marshal(string(vaultRaw))
-	quotedPassword, _ := json.Marshal(string(passwordRaw))
+	passwordRaw := mustMarshal(t, passwordKDFJSON{Salt: "0x" + hex.EncodeToString(passwordSalt)})
+	quotedVault := mustMarshal(t, string(vaultRaw))
+	quotedPassword := mustMarshal(t, string(passwordRaw))
 
 	raw, err := json.Marshal(rawVaultEnvelope{Records: map[string]json.RawMessage{
 		PasswordKDFStorageKey:        quotedPassword,
@@ -334,4 +334,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

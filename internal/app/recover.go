@@ -63,43 +63,13 @@ func runRecover(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 		return 1
 	}
 	outcome := recovery.Run(loaded.Vaults, candidates, attemptRecovery)
-	for _, failure := range outcome.Failures {
-		var unsupported *wallet.UnsupportedAuthenticationError
-		if errors.As(failure.Err, &unsupported) {
-			fmt.Fprintf(stderr, "[WARN] %s/%s recovery was skipped: %v\n", failure.Record.Wallet, failure.Record.ID, unsupported)
-			continue
-		}
-		fmt.Fprintf(stderr, "[WARN] %s/%s was not recovered: %v\n", failure.Record.Wallet, failure.Record.ID, failure.Err)
-	}
+	reportRecoveryFailures(outcome.Failures, stderr)
 	if len(outcome.Matches) == 0 {
 		fmt.Fprintln(stderr, "[ERROR] no mnemonic was recovered")
 		return 1
 	}
-	results := make([]recoveredVault, 0, len(outcome.Matches))
-	for _, match := range outcome.Matches {
-		item := recoveredVault{
-			VaultID: match.Record.ID, Wallet: match.Record.Wallet, Browser: match.Record.Browser,
-			Profile: match.Record.Profile, Mnemonics: match.Mnemonics,
-		}
-		if passwordFile != "" {
-			item.Password = match.Password
-		}
-		results = append(results, item)
-	}
-	data, err := json.MarshalIndent(results, "", "  ")
-	if err != nil {
-		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
-		return 1
-	}
-	data = append(data, '\n')
-	if output != "" {
-		if err := bundle.WriteFile(output, data); err != nil {
-			fmt.Fprintf(stderr, "[ERROR] %v\n", err)
-			return 1
-		}
-		fmt.Fprintf(stdout, "wrote %d recovered vault(s) to %s\n", len(results), output)
-	} else {
-		fmt.Fprint(stdout, string(data))
+	if code := writeRecoveryResults(outcome.Matches, passwordFile != "", output, stdout, stderr); code != 0 {
+		return code
 	}
 	if len(outcome.Failures) > 0 {
 		return 3
@@ -107,87 +77,144 @@ func runRecover(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func reportRecoveryFailures(failures []recovery.Failure, stderr io.Writer) {
+	for _, failure := range failures {
+		if unsupported, ok := errors.AsType[*wallet.UnsupportedAuthenticationError](failure.Err); ok {
+			fmt.Fprintf(stderr, "[WARN] %s/%s recovery was skipped: %v\n", failure.Record.Wallet, failure.Record.ID, unsupported)
+			continue
+		}
+		fmt.Fprintf(stderr, "[WARN] %s/%s was not recovered: %v\n", failure.Record.Wallet, failure.Record.ID, failure.Err)
+	}
+}
+
+func writeRecoveryResults(matches []recovery.Match, includePassword bool, output string, stdout, stderr io.Writer) int {
+	results := make([]recoveredVault, 0, len(matches))
+	for _, match := range matches {
+		item := recoveredVault{
+			VaultID: match.Record.ID, Wallet: match.Record.Wallet, Browser: match.Record.Browser,
+			Profile: match.Record.Profile, Mnemonics: match.Mnemonics,
+		}
+		if includePassword {
+			item.Password = match.Password
+		}
+		results = append(results, item)
+	}
+	// Password is populated only in --password-file mode, where reporting which
+	// candidate matched is the documented result contract.
+	//nolint:gosec // G117: the matched password is intended output here, not a leak.
+	data, err := json.MarshalIndent(results, "", "  ")
+	if err != nil {
+		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
+		return 1
+	}
+	data = append(data, '\n')
+	if output == "" {
+		fmt.Fprint(stdout, string(data))
+		return 0
+	}
+	if err := bundle.WriteFile(output, data); err != nil {
+		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote %d recovered vault(s) to %s\n", len(results), output)
+	return 0
+}
+
 func attemptRecovery(record wallet.VaultRecord, password string) ([]string, error) {
 	switch record.Wallet {
 	case binance.Name:
-		parsed, err := binance.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := binance.Decrypt(parsed, password)
-		if errors.Is(err, binance.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return binance.Recover(decrypted)
+		return recoverBinance(record, password)
 	case coinbase.Name:
-		parsed, err := coinbase.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := coinbase.Decrypt(parsed, password)
-		if errors.Is(err, coinbase.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return coinbase.Recover(decrypted)
+		return recoverCoinbase(record, password)
 	case metamask.Name:
-		parsed, err := metamask.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := metamask.Decrypt(parsed, password)
-		if errors.Is(err, metamask.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return metamask.Recover(decrypted)
+		return recoverMetamask(record, password)
 	case okx.Name:
-		parsed, err := okx.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := okx.Decrypt(parsed, password)
-		if errors.Is(err, okx.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return okx.Recover(decrypted)
+		return recoverOkx(record, password)
 	case phantom.Name:
-		parsed, err := phantom.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := phantom.Decrypt(parsed, password)
-		if errors.Is(err, phantom.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return phantom.Recover(decrypted)
+		return recoverPhantom(record, password)
 	case trust.Name:
-		parsed, err := trust.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		decrypted, err := trust.Decrypt(parsed, password)
-		if errors.Is(err, trust.ErrPasswordMismatch) {
-			return nil, recovery.ErrCandidateRejected
-		}
-		if err != nil {
-			return nil, err
-		}
-		return trust.Recover(decrypted)
+		return recoverTrust(record, password)
 	default:
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}
+}
+
+// rejectMismatch maps a wallet's wrong-password error onto the shared candidate-rejected signal.
+func rejectMismatch(err, mismatch error) error {
+	if errors.Is(err, mismatch) {
+		return recovery.ErrCandidateRejected
+	}
+	return err
+}
+
+func recoverBinance(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := binance.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := binance.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, binance.ErrPasswordMismatch)
+	}
+	return binance.Recover(decrypted)
+}
+
+func recoverCoinbase(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := coinbase.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := coinbase.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, coinbase.ErrPasswordMismatch)
+	}
+	return coinbase.Recover(decrypted)
+}
+
+func recoverMetamask(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := metamask.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := metamask.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, metamask.ErrPasswordMismatch)
+	}
+	return metamask.Recover(decrypted)
+}
+
+func recoverOkx(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := okx.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := okx.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, okx.ErrPasswordMismatch)
+	}
+	return okx.Recover(decrypted)
+}
+
+func recoverPhantom(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := phantom.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := phantom.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, phantom.ErrPasswordMismatch)
+	}
+	return phantom.Recover(decrypted)
+}
+
+func recoverTrust(record wallet.VaultRecord, password string) ([]string, error) {
+	parsed, err := trust.Parse(record.RawVault)
+	if err != nil {
+		return nil, err
+	}
+	decrypted, err := trust.Decrypt(parsed, password)
+	if err != nil {
+		return nil, rejectMismatch(err, trust.ErrPasswordMismatch)
+	}
+	return trust.Recover(decrypted)
 }

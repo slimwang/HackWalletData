@@ -1,7 +1,7 @@
 package coinbase
 
 import (
-	"fmt"
+	"errors"
 	"sort"
 	"strings"
 
@@ -28,7 +28,7 @@ func Recover(state DecryptedState) ([]string, error) {
 		mnemonics = append(mnemonics, mnemonic)
 	}
 	if len(mnemonics) == 0 {
-		return nil, fmt.Errorf("decrypted Coinbase secrets contain no checksum-valid mnemonic")
+		return nil, errors.New("decrypted Coinbase secrets contain no checksum-valid mnemonic")
 	}
 	return mnemonics, nil
 }

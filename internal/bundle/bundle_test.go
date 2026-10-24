@@ -26,9 +26,7 @@ func TestWriteReadAndRejectOverwrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("unexpected permissions: %o", info.Mode().Perm())
-	}
+	assertOwnerOnly(t, info)
 	loaded, err := Read(path)
 	if err != nil {
 		t.Fatal(err)

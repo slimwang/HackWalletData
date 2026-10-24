@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
@@ -53,7 +54,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		return nil, nil, err
 	}
 	if len(records) == 0 {
-		return nil, nil, fmt.Errorf("no supported Coinbase secrets-id record found")
+		return nil, nil, errors.New("no supported Coinbase secrets-id record found")
 	}
 	return records, nil, nil
 }

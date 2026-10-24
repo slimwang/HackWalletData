@@ -2,6 +2,7 @@ package phantom
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -83,7 +84,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	}
 	seedIdentifier := strings.TrimPrefix(envelope.SeedStorageKey, SeedStorageKeyPrefix)
 	if seedIdentifier == "" {
-		return ParsedVault{}, fmt.Errorf("Phantom seed storage key has no identifier")
+		return ParsedVault{}, errors.New("Phantom seed storage key has no identifier")
 	}
 	var keyRecord encryptionKeyRecord
 	if err := json.Unmarshal(envelope.EncryptionKey, &keyRecord); err != nil {

@@ -48,45 +48,19 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
 		return 1
 	}
-	defer cleanup()
+	defer func() {
+		if err := cleanup(); err != nil {
+			fmt.Fprintf(stderr, "[WARN] temporary copy cleanup failed: %v\n", err)
+		}
+	}()
 
 	warnings := make([]wallet.Warning, 0, len(collectionWarnings))
 	for _, warning := range collectionWarnings {
 		warnings = append(warnings, wallet.Warning{Code: warning.Code, Message: warning.Message})
 		fmt.Fprintf(stderr, "[WARN] %s\n", warning.Message)
 	}
-	var vaults []wallet.VaultRecord
-	for _, target := range targets {
-		var extracted []wallet.VaultRecord
-		var extractionWarnings []wallet.Warning
-		switch target.Wallet {
-		case binance.Name:
-			extracted, extractionWarnings, err = binance.Extract(target.TempDir, target.Browser, target.Profile)
-		case coinbase.Name:
-			extracted, extractionWarnings, err = coinbase.Extract(target.TempDir, target.Browser, target.Profile)
-		case metamask.Name:
-			extracted, extractionWarnings, err = metamask.Extract(target.TempDir, target.Browser, target.Profile)
-		case okx.Name:
-			extracted, extractionWarnings, err = okx.Extract(target.TempDir, target.Browser, target.Profile)
-		case phantom.Name:
-			extracted, extractionWarnings, err = phantom.Extract(target.TempDir, target.Browser, target.Profile)
-		case trust.Name:
-			extracted, extractionWarnings, err = trust.Extract(target.TempDir, target.Browser, target.Profile)
-		default:
-			err = fmt.Errorf("unsupported collected wallet %q", target.Wallet)
-		}
-		if err != nil {
-			warning := wallet.Warning{
-				Code:    "extraction_failed",
-				Message: fmt.Sprintf("%s/%s/%s extraction failed: %v", target.Browser, target.Profile, target.Wallet, err),
-			}
-			warnings = append(warnings, warning)
-			fmt.Fprintf(stderr, "[WARN] %s\n", warning.Message)
-			continue
-		}
-		vaults = append(vaults, extracted...)
-		warnings = append(warnings, extractionWarnings...)
-	}
+	vaults, extractionWarnings := extractVaults(targets, stderr)
+	warnings = append(warnings, extractionWarnings...)
 	if len(vaults) == 0 {
 		fmt.Fprintln(stderr, "[ERROR] no supported wallet Vault was extracted from Chrome")
 		return 1
@@ -101,4 +75,43 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	return 0
+}
+
+func extractVaults(targets []chrome.CollectedTarget, stderr io.Writer) ([]wallet.VaultRecord, []wallet.Warning) {
+	var vaults []wallet.VaultRecord
+	var warnings []wallet.Warning
+	for _, target := range targets {
+		extracted, extractionWarnings, err := extractTarget(target)
+		if err != nil {
+			warning := wallet.Warning{
+				Code:    "extraction_failed",
+				Message: fmt.Sprintf("%s/%s/%s extraction failed: %v", target.Browser, target.Profile, target.Wallet, err),
+			}
+			warnings = append(warnings, warning)
+			fmt.Fprintf(stderr, "[WARN] %s\n", warning.Message)
+			continue
+		}
+		vaults = append(vaults, extracted...)
+		warnings = append(warnings, extractionWarnings...)
+	}
+	return vaults, warnings
+}
+
+func extractTarget(target chrome.CollectedTarget) ([]wallet.VaultRecord, []wallet.Warning, error) {
+	switch target.Wallet {
+	case binance.Name:
+		return binance.Extract(target.TempDir, target.Browser, target.Profile)
+	case coinbase.Name:
+		return coinbase.Extract(target.TempDir, target.Browser, target.Profile)
+	case metamask.Name:
+		return metamask.Extract(target.TempDir, target.Browser, target.Profile)
+	case okx.Name:
+		return okx.Extract(target.TempDir, target.Browser, target.Profile)
+	case phantom.Name:
+		return phantom.Extract(target.TempDir, target.Browser, target.Profile)
+	case trust.Name:
+		return trust.Extract(target.TempDir, target.Browser, target.Profile)
+	default:
+		return nil, nil, fmt.Errorf("unsupported collected wallet %q", target.Wallet)
+	}
 }

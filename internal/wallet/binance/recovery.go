@@ -2,6 +2,7 @@ package binance
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -37,7 +38,7 @@ func Recover(state DecryptedState) ([]string, error) {
 		mnemonics = append(mnemonics, mnemonic)
 	}
 	if len(mnemonics) == 0 {
-		return nil, fmt.Errorf("decrypted Binance keyring contains no checksum-valid HD mnemonic")
+		return nil, errors.New("decrypted Binance keyring contains no checksum-valid HD mnemonic")
 	}
 	return mnemonics, nil
 }

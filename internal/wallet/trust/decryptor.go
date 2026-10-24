@@ -67,7 +67,7 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 		return DecryptedState{}, fmt.Errorf("invalid decrypted Trust Wallet Vault state: %w", err)
 	}
 	if state.VaultID == "" || state.WalletIDsKey != WalletIDsKeyPrefix+state.VaultID {
-		return DecryptedState{}, fmt.Errorf("invalid decrypted Trust Wallet Vault identity")
+		return DecryptedState{}, errors.New("invalid decrypted Trust Wallet Vault identity")
 	}
 	walletIDs, ok := parsed.WalletLists[state.WalletIDsKey]
 	if !ok {
@@ -90,7 +90,7 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 		result.StoredKeys = append(result.StoredKeys, DecryptedStoredKey{ID: id, Type: key.Type, Plaintext: decrypted})
 	}
 	if len(result.StoredKeys) == 0 {
-		return DecryptedState{}, fmt.Errorf("decrypted Trust Wallet Vault contains no mnemonic StoredKey")
+		return DecryptedState{}, errors.New("decrypted Trust Wallet Vault contains no mnemonic StoredKey")
 	}
 	return result, nil
 }

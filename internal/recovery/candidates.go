@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,7 +12,7 @@ import (
 
 func ReadCandidates(password, passwordFile string, stdin *os.File, stderr io.Writer) ([]string, error) {
 	if password != "" && passwordFile != "" {
-		return nil, fmt.Errorf("--password and --password-file are mutually exclusive")
+		return nil, errors.New("--password and --password-file are mutually exclusive")
 	}
 	if password != "" {
 		return []string{password}, nil
@@ -35,12 +36,12 @@ func ReadCandidates(password, passwordFile string, stdin *os.File, stderr io.Wri
 			return nil, err
 		}
 		if len(candidates) == 0 {
-			return nil, fmt.Errorf("password file contains no candidates")
+			return nil, errors.New("password file contains no candidates")
 		}
 		return candidates, nil
 	}
 	if !term.IsTerminal(int(stdin.Fd())) {
-		return nil, fmt.Errorf("password is required; use --password or --password-file when stdin is not a terminal")
+		return nil, errors.New("password is required; use --password or --password-file when stdin is not a terminal")
 	}
 	fmt.Fprint(stderr, "Password: ")
 	value, err := term.ReadPassword(int(stdin.Fd()))
@@ -49,7 +50,7 @@ func ReadCandidates(password, passwordFile string, stdin *os.File, stderr io.Wri
 		return nil, err
 	}
 	if len(value) == 0 {
-		return nil, fmt.Errorf("password cannot be empty")
+		return nil, errors.New("password cannot be empty")
 	}
 	return []string{string(value)}, nil
 }

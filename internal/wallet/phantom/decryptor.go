@@ -53,7 +53,7 @@ func openEncryptedText(value encryptedText, password []byte) ([]byte, error) {
 	copy(nonce[:], nonceBytes)
 	plaintext, ok := secretbox.Open(nil, ciphertext, &nonce, &key)
 	if !ok {
-		return nil, fmt.Errorf("XSalsa20-Poly1305 authentication failed")
+		return nil, errors.New("XSalsa20-Poly1305 authentication failed")
 	}
 	return plaintext, nil
 }

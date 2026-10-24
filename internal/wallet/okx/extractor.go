@@ -39,7 +39,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 	}
 	if err := validateRequiredDeviceContext(parsed); err != nil {
 		if deviceErr != nil {
-			return nil, nil, fmt.Errorf("%w: %v", err, deviceErr)
+			return nil, nil, fmt.Errorf("%w: %w", err, deviceErr)
 		}
 		return nil, nil, err
 	}
@@ -70,7 +70,7 @@ func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	if lastErr != nil {
 		return "", nil, lastErr
 	}
-	return "", nil, fmt.Errorf("no supported OKX KeyringController or backupKeyring record found")
+	return "", nil, errors.New("no supported OKX KeyringController or backupKeyring record found")
 }
 
 func validateRequiredDeviceContext(parsed ParsedVault) error {

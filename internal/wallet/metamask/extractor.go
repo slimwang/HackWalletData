@@ -2,6 +2,7 @@ package metamask
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
@@ -50,7 +51,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		return nil, nil, err
 	}
 	if len(records) == 0 {
-		return nil, nil, fmt.Errorf("no supported MetaMask Vault record found")
+		return nil, nil, errors.New("no supported MetaMask Vault record found")
 	}
 	return records, nil, nil
 }

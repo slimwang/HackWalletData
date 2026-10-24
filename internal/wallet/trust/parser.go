@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -16,6 +17,7 @@ const (
 	ExtensionID = "egjidjbpglichdcondbcbdnbeeppgdph"
 	Format      = "trust-wallet-extension-v2"
 
+	//nolint:gosec // G101: a LevelDB key name, not a credential.
 	PasswordKDFStorageKey  = "trust:pbkdf2"
 	VaultStorageKey        = "trust:vault"
 	WalletIDsKeyPrefix     = "trust:wallets:"
@@ -137,96 +139,147 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet RawVault envelope: %w", err)
 	}
 	if len(envelope.Records) == 0 {
-		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains no records")
-	}
-	authentication := wallet.AuthenticationPassword
-	_, hasPasskeyVault := envelope.Records[PasskeyVaultStorageKey]
-	_, hasPasskeyKDF := envelope.Records[PasskeyKDFStorageKey]
-	if hasPasskeyVault != hasPasskeyKDF {
-		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains an incomplete passkey bridge")
-	}
-	storeActive, storeKnown := parseStoreAuthentication(envelope.Records[StoreStorageKey])
-	if storeKnown && storeActive && !hasPasskeyVault {
-		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault is missing the active passkey bridge")
-	}
-	if (storeKnown && storeActive) || (!storeKnown && hasPasskeyVault) {
-		authentication = wallet.AuthenticationWebAuthnPlatform
+		return ParsedVault{}, errors.New("Trust Wallet RawVault contains no records")
 	}
 
-	passwordRaw, err := requiredRecord(envelope.Records, PasswordKDFStorageKey)
+	authentication, err := parseAuthentication(envelope.Records)
 	if err != nil {
 		return ParsedVault{}, err
+	}
+	passwordSalt, err := parsePasswordSalt(envelope.Records)
+	if err != nil {
+		return ParsedVault{}, err
+	}
+	vault, err := parseBrowserVault(envelope.Records)
+	if err != nil {
+		return ParsedVault{}, err
+	}
+	walletLists, referencedIDs, err := parseWalletLists(envelope.Records)
+	if err != nil {
+		return ParsedVault{}, err
+	}
+	storedKeys, err := parseStoredKeys(envelope.Records, referencedIDs)
+	if err != nil {
+		return ParsedVault{}, err
+	}
+
+	return ParsedVault{
+		Authentication: authentication,
+		PasswordSalt:   passwordSalt,
+		VaultData:      vault.Data,
+		VaultIV:        vault.IV,
+		VaultSalt:      vault.Salt,
+		WalletLists:    walletLists,
+		StoredKeys:     storedKeys,
+	}, nil
+}
+
+func parseAuthentication(records map[string]json.RawMessage) (wallet.AuthenticationMethod, error) {
+	_, hasPasskeyVault := records[PasskeyVaultStorageKey]
+	_, hasPasskeyKDF := records[PasskeyKDFStorageKey]
+	if hasPasskeyVault != hasPasskeyKDF {
+		return "", errors.New("Trust Wallet RawVault contains an incomplete passkey bridge")
+	}
+	storeActive, storeKnown := parseStoreAuthentication(records[StoreStorageKey])
+	if storeKnown && storeActive && !hasPasskeyVault {
+		return "", errors.New("Trust Wallet RawVault is missing the active passkey bridge")
+	}
+	if (storeKnown && storeActive) || (!storeKnown && hasPasskeyVault) {
+		return wallet.AuthenticationWebAuthnPlatform, nil
+	}
+	return wallet.AuthenticationPassword, nil
+}
+
+func parsePasswordSalt(records map[string]json.RawMessage) ([]byte, error) {
+	passwordRaw, err := requiredRecord(records, PasswordKDFStorageKey)
+	if err != nil {
+		return nil, err
 	}
 	var passwordKDF passwordKDFJSON
 	if err := json.Unmarshal(passwordRaw, &passwordKDF); err != nil {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet %s record: %w", PasswordKDFStorageKey, err)
+		return nil, fmt.Errorf("invalid Trust Wallet %s record: %w", PasswordKDFStorageKey, err)
 	}
-	passwordSalt, err := decodeHex(passwordKDF.Salt)
-	if err != nil || len(passwordSalt) == 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet password salt")
+	salt, err := decodeHex(passwordKDF.Salt)
+	if err != nil || len(salt) == 0 {
+		return nil, errors.New("invalid Trust Wallet password salt")
 	}
+	return salt, nil
+}
 
-	vaultRaw, err := requiredRecord(envelope.Records, VaultStorageKey)
+type browserVault struct {
+	Data []byte
+	IV   []byte
+	Salt []byte
+}
+
+func parseBrowserVault(records map[string]json.RawMessage) (browserVault, error) {
+	vaultRaw, err := requiredRecord(records, VaultStorageKey)
 	if err != nil {
-		return ParsedVault{}, err
+		return browserVault{}, err
 	}
 	var vault browserVaultJSON
 	if err := json.Unmarshal(vaultRaw, &vault); err != nil {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet %s record: %w", VaultStorageKey, err)
+		return browserVault{}, fmt.Errorf("invalid Trust Wallet %s record: %w", VaultStorageKey, err)
 	}
-	vaultData, err := decodeBase64(vault.Data)
-	if err != nil || len(vaultData) < 17 {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet Vault ciphertext")
+	data, err := decodeBase64(vault.Data)
+	if err != nil || len(data) < 17 {
+		return browserVault{}, errors.New("invalid Trust Wallet Vault ciphertext")
 	}
-	vaultIV, err := decodeBase64(vault.IV)
-	if err != nil || len(vaultIV) == 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet Vault IV")
+	iv, err := decodeBase64(vault.IV)
+	if err != nil || len(iv) == 0 {
+		return browserVault{}, errors.New("invalid Trust Wallet Vault IV")
 	}
-	vaultSalt, err := decodeBase64(vault.Salt)
-	if err != nil || len(vaultSalt) == 0 {
-		return ParsedVault{}, fmt.Errorf("invalid Trust Wallet Vault salt")
+	salt, err := decodeBase64(vault.Salt)
+	if err != nil || len(salt) == 0 {
+		return browserVault{}, errors.New("invalid Trust Wallet Vault salt")
 	}
+	return browserVault{Data: data, IV: iv, Salt: salt}, nil
+}
 
+func parseWalletLists(records map[string]json.RawMessage) (map[string][]string, map[string]struct{}, error) {
 	walletLists := make(map[string][]string)
 	referencedIDs := make(map[string]struct{})
-	for key, record := range envelope.Records {
+	for key, record := range records {
 		if !strings.HasPrefix(key, WalletIDsKeyPrefix) {
 			continue
 		}
 		decoded, err := decodeStoredJSON(record)
 		if err != nil {
-			return ParsedVault{}, fmt.Errorf("invalid Trust Wallet wallet list %q: %w", key, err)
+			return nil, nil, fmt.Errorf("invalid Trust Wallet wallet list %q: %w", key, err)
 		}
 		var ids []string
 		if err := json.Unmarshal(decoded, &ids); err != nil || len(ids) == 0 {
-			return ParsedVault{}, fmt.Errorf("invalid or empty Trust Wallet wallet list %q", key)
+			return nil, nil, fmt.Errorf("invalid or empty Trust Wallet wallet list %q", key)
 		}
 		walletLists[key] = ids
 		for _, id := range ids {
 			if id == "" {
-				return ParsedVault{}, fmt.Errorf("Trust Wallet wallet list %q contains an empty ID", key)
+				return nil, nil, fmt.Errorf("Trust Wallet wallet list %q contains an empty ID", key)
 			}
 			referencedIDs[id] = struct{}{}
 		}
 	}
 	if len(walletLists) == 0 {
-		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains no %s record", WalletIDsKeyPrefix)
+		return nil, nil, fmt.Errorf("Trust Wallet RawVault contains no %s record", WalletIDsKeyPrefix)
 	}
+	return walletLists, referencedIDs, nil
+}
 
+func parseStoredKeys(records map[string]json.RawMessage, referencedIDs map[string]struct{}) (map[string]ParsedStoredKey, error) {
 	storedKeys := make(map[string]ParsedStoredKey, len(referencedIDs))
 	mnemonicKeys := 0
 	for id := range referencedIDs {
-		record, ok := envelope.Records[id]
+		record, ok := records[id]
 		if !ok {
-			return ParsedVault{}, fmt.Errorf("Trust Wallet wallet %q has no StoredKey record", id)
+			return nil, fmt.Errorf("Trust Wallet wallet %q has no StoredKey record", id)
 		}
 		decoded, err := decodeStoredJSON(record)
 		if err != nil {
-			return ParsedVault{}, fmt.Errorf("invalid Trust Wallet StoredKey %q: %w", id, err)
+			return nil, fmt.Errorf("invalid Trust Wallet StoredKey %q: %w", id, err)
 		}
 		parsed, err := parseStoredKey(id, decoded)
 		if err != nil {
-			return ParsedVault{}, err
+			return nil, err
 		}
 		storedKeys[id] = parsed
 		if parsed.Type == "mnemonic" {
@@ -234,18 +287,9 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		}
 	}
 	if mnemonicKeys == 0 {
-		return ParsedVault{}, fmt.Errorf("Trust Wallet RawVault contains no mnemonic StoredKey")
+		return nil, errors.New("Trust Wallet RawVault contains no mnemonic StoredKey")
 	}
-
-	return ParsedVault{
-		Authentication: authentication,
-		PasswordSalt:   passwordSalt,
-		VaultData:      vaultData,
-		VaultIV:        vaultIV,
-		VaultSalt:      vaultSalt,
-		WalletLists:    walletLists,
-		StoredKeys:     storedKeys,
-	}, nil
+	return storedKeys, nil
 }
 
 func parseStoreAuthentication(raw json.RawMessage) (active, known bool) {
@@ -357,14 +401,14 @@ func requiredRecord(records map[string]json.RawMessage, key string) ([]byte, err
 
 func decodeStoredJSON(value []byte) ([]byte, error) {
 	if len(value) == 0 || !json.Valid(value) {
-		return nil, fmt.Errorf("record is not valid JSON")
+		return nil, errors.New("record is not valid JSON")
 	}
 	if value[0] != '"' {
 		return append([]byte(nil), value...), nil
 	}
 	var encoded string
 	if err := json.Unmarshal(value, &encoded); err != nil || encoded == "" || !json.Valid([]byte(encoded)) {
-		return nil, fmt.Errorf("JSON string does not contain valid JSON")
+		return nil, errors.New("JSON string does not contain valid JSON")
 	}
 	return []byte(encoded), nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -62,7 +63,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid Coinbase IndexedDB key encoding: %w", err)
 	}
 	if !isSecretsRecordKey(key) {
-		return ParsedVault{}, fmt.Errorf("Coinbase IndexedDB record is not secrets-id")
+		return ParsedVault{}, errors.New("Coinbase IndexedDB record is not secrets-id")
 	}
 	value, err := base64.StdEncoding.DecodeString(envelope.RecordValueBase64)
 	if err != nil {
@@ -77,7 +78,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid Coinbase secrets JSON: %w", err)
 	}
 	if len(encrypted) == 0 {
-		return ParsedVault{}, fmt.Errorf("Coinbase secrets record is empty")
+		return ParsedVault{}, errors.New("Coinbase secrets record is empty")
 	}
 	accountIDs := make([]string, 0, len(encrypted))
 	for accountID := range encrypted {
@@ -132,7 +133,9 @@ func extractSecretsJSON(value []byte) (json.RawMessage, error) {
 		}
 		lengthAt := searchAt + index + len(valuePropertyMarker)
 		length, size := binary.Uvarint(value[lengthAt:])
-		if size > 0 && length <= uint64(len(value)-(lengthAt+size)) {
+		remaining := len(value) - (lengthAt + size)
+		//nolint:gosec // G115: remaining is guarded non-negative, and length is compared against it before the conversion.
+		if size > 0 && remaining >= 0 && length <= uint64(remaining) {
 			candidate := value[lengthAt+size : lengthAt+size+int(length)]
 			var object map[string]json.RawMessage
 			if json.Unmarshal(candidate, &object) == nil && len(object) > 0 {
@@ -141,7 +144,7 @@ func extractSecretsJSON(value []byte) (json.RawMessage, error) {
 		}
 		searchAt = lengthAt
 	}
-	return nil, fmt.Errorf("Coinbase IndexedDB record does not contain a supported secrets value")
+	return nil, errors.New("Coinbase IndexedDB record does not contain a supported secrets value")
 }
 
 func byteArray(values []int) ([]byte, error) {

@@ -41,7 +41,7 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 		state.Secrets[secret.AccountID] = string(plaintext)
 	}
 	if mnemonicAccounts == 0 {
-		return DecryptedState{}, fmt.Errorf("Coinbase Vault contains no mnemonic account")
+		return DecryptedState{}, errors.New("Coinbase Vault contains no mnemonic account")
 	}
 	if len(state.Secrets) == 0 {
 		return DecryptedState{}, ErrPasswordMismatch

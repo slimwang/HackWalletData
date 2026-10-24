@@ -18,13 +18,13 @@ import (
 )
 
 type inspectedVault struct {
-	ID      string      `json:"id"`
-	Wallet  string      `json:"wallet"`
-	Browser string      `json:"browser"`
-	Profile string      `json:"profile"`
-	Format  string      `json:"format"`
-	Details interface{} `json:"details,omitempty"`
-	Error   string      `json:"error,omitempty"`
+	ID      string `json:"id"`
+	Wallet  string `json:"wallet"`
+	Browser string `json:"browser"`
+	Profile string `json:"profile"`
+	Format  string `json:"format"`
+	Details any    `json:"details,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type inspectionOutput struct {
@@ -57,57 +57,12 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	successes := 0
 	for _, record := range loaded.Vaults {
 		item := inspectedVault{ID: record.ID, Wallet: record.Wallet, Browser: record.Browser, Profile: record.Profile, Format: record.Format}
-		switch record.Wallet {
-		case binance.Name:
-			parsed, err := binance.Parse(record.RawVault)
-			if err == nil {
-				item.Details = binance.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		case coinbase.Name:
-			parsed, err := coinbase.Parse(record.RawVault)
-			if err == nil {
-				item.Details = coinbase.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		case metamask.Name:
-			parsed, err := metamask.Parse(record.RawVault)
-			if err == nil {
-				item.Details = metamask.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		case okx.Name:
-			parsed, err := okx.Parse(record.RawVault)
-			if err == nil {
-				item.Details = okx.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		case phantom.Name:
-			parsed, err := phantom.Parse(record.RawVault)
-			if err == nil {
-				item.Details = phantom.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		case trust.Name:
-			parsed, err := trust.Parse(record.RawVault)
-			if err == nil {
-				item.Details = trust.Inspect(parsed)
-				successes++
-			} else {
-				item.Error = err.Error()
-			}
-		default:
-			item.Error = "wallet parser is not available"
+		details, err := inspectVault(record)
+		if err != nil {
+			item.Error = err.Error()
+		} else {
+			item.Details = details
+			successes++
 		}
 		output.Vaults = append(output.Vaults, item)
 	}
@@ -124,4 +79,47 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	return 0
+}
+
+func inspectVault(record wallet.VaultRecord) (any, error) {
+	switch record.Wallet {
+	case binance.Name:
+		parsed, err := binance.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return binance.Inspect(parsed), nil
+	case coinbase.Name:
+		parsed, err := coinbase.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return coinbase.Inspect(parsed), nil
+	case metamask.Name:
+		parsed, err := metamask.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return metamask.Inspect(parsed), nil
+	case okx.Name:
+		parsed, err := okx.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return okx.Inspect(parsed), nil
+	case phantom.Name:
+		parsed, err := phantom.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return phantom.Inspect(parsed), nil
+	case trust.Name:
+		parsed, err := trust.Parse(record.RawVault)
+		if err != nil {
+			return nil, err
+		}
+		return trust.Inspect(parsed), nil
+	default:
+		return nil, errors.New("wallet parser is not available")
+	}
 }

@@ -2,6 +2,7 @@ package chrome
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -115,7 +116,7 @@ func CollectFromBase(ctx context.Context, baseDir string, extensions map[string]
 
 func extensionStorageDir(baseDir, profile string, location ExtensionLocation) (string, error) {
 	if location.ID == "" {
-		return "", fmt.Errorf("Chrome extension ID is empty")
+		return "", errors.New("Chrome extension ID is empty")
 	}
 	switch location.Storage {
 	case LocalExtensionSettings:
@@ -132,7 +133,7 @@ func userDataDir() (string, error) {
 	case "windows":
 		base := os.Getenv("LOCALAPPDATA")
 		if base == "" {
-			return "", fmt.Errorf("LOCALAPPDATA is not set")
+			return "", errors.New("LOCALAPPDATA is not set")
 		}
 		return filepath.Join(base, "Google", "Chrome", "User Data"), nil
 	case "darwin":
@@ -192,13 +193,50 @@ func isLevelDBDir(path string) bool {
 	return false
 }
 
+// errSourceChanged reports that the browser wrote to the LevelDB directory while
+// it was being copied. It is transient by nature, so the copy is retried.
+var errSourceChanged = errors.New("source changed during copy")
+
+const (
+	copyAttempts   = 4
+	copyRetryDelay = 100 * time.Millisecond
+)
+
+// copyConsistentDirectory copies a LevelDB directory that the browser may be
+// writing to, retrying while the source keeps changing underneath it.
 func copyConsistentDirectory(source, destination string) error {
+	return retryWhileSourceChanges(func(attempt int) error {
+		if attempt > 0 {
+			if err := os.RemoveAll(destination); err != nil {
+				return err
+			}
+		}
+		return copyDirectoryOnce(source, destination)
+	})
+}
+
+// retryWhileSourceChanges reruns attempt while it reports errSourceChanged.
+// Any other error is final, and so is the last attempt.
+func retryWhileSourceChanges(attempt func(int) error) error {
+	var err error
+	for i := range copyAttempts {
+		if i > 0 {
+			time.Sleep(copyRetryDelay)
+		}
+		if err = attempt(i); err == nil || !errors.Is(err, errSourceChanged) {
+			return err
+		}
+	}
+	return err
+}
+
+func copyDirectoryOnce(source, destination string) error {
 	before, err := readFileStates(source)
 	if err != nil {
 		return err
 	}
 	if len(before) == 0 {
-		return fmt.Errorf("no LevelDB files found")
+		return errors.New("no LevelDB files found")
 	}
 	if err := os.MkdirAll(destination, 0o700); err != nil {
 		return err
@@ -213,12 +251,12 @@ func copyConsistentDirectory(source, destination string) error {
 		return err
 	}
 	if len(before) != len(after) {
-		return fmt.Errorf("file set changed during copy")
+		return fmt.Errorf("%w: file set", errSourceChanged)
 	}
 	for name, first := range before {
 		second, ok := after[name]
 		if !ok || first.Size != second.Size || !first.ModTime.Equal(second.ModTime) {
-			return fmt.Errorf("%s changed during copy", name)
+			return fmt.Errorf("%w: %s", errSourceChanged, name)
 		}
 	}
 	return nil

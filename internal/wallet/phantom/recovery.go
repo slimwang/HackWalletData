@@ -2,6 +2,7 @@ package phantom
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -23,7 +24,7 @@ func Recover(seed DecryptedSeed) ([]string, error) {
 		return nil, fmt.Errorf("unsupported decrypted Phantom seed version %d", plaintext.Version)
 	}
 	if plaintext.Identifier == "" || seed.SeedIdentifier == "" || plaintext.Identifier != seed.SeedIdentifier {
-		return nil, fmt.Errorf("decrypted Phantom seed identifier does not match its storage key")
+		return nil, errors.New("decrypted Phantom seed identifier does not match its storage key")
 	}
 	entropy, err := decodeEntropy(plaintext.Entropy)
 	if err != nil {
@@ -34,7 +35,7 @@ func Recover(seed DecryptedSeed) ([]string, error) {
 		return nil, fmt.Errorf("convert Phantom entropy to BIP-39 mnemonic: %w", err)
 	}
 	if !bip39.IsMnemonicValid(mnemonic) {
-		return nil, fmt.Errorf("recovered Phantom mnemonic failed BIP-39 checksum validation")
+		return nil, errors.New("recovered Phantom mnemonic failed BIP-39 checksum validation")
 	}
 	return []string{mnemonic}, nil
 }
@@ -57,7 +58,7 @@ func decodeEntropy(raw json.RawMessage) ([]byte, error) {
 	}
 	var values []int
 	if err := json.Unmarshal(raw, &values); err != nil || len(values) == 0 {
-		return nil, fmt.Errorf("Phantom seed has no supported entropy representation")
+		return nil, errors.New("Phantom seed has no supported entropy representation")
 	}
 	if !validEntropyLength(len(values)) {
 		return nil, fmt.Errorf("invalid Phantom entropy length %d", len(values))

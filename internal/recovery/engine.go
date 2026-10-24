@@ -33,10 +33,7 @@ type Outcome struct {
 }
 
 func Run(records []wallet.VaultRecord, candidates []string, attempt AttemptFunc) Outcome {
-	workers := runtime.GOMAXPROCS(0)
-	if workers < 1 {
-		workers = 1
-	}
+	workers := max(runtime.GOMAXPROCS(0), 1)
 	var outcome Outcome
 	for _, record := range records {
 		match, err := runRecord(record, candidates, workers, attempt)
@@ -69,9 +66,7 @@ func runRecord(record wallet.VaultRecord, candidates []string, workers int, atte
 	var once sync.Once
 	var group sync.WaitGroup
 	for range workers {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			for candidate := range jobs {
 				mnemonics, err := attempt(record, candidate)
 				if errors.Is(err, ErrCandidateRejected) {
@@ -90,7 +85,7 @@ func runRecord(record wallet.VaultRecord, candidates []string, workers int, atte
 				})
 				return
 			}
-		}()
+		})
 	}
 	go func() {
 		defer close(jobs)

@@ -2,45 +2,52 @@ package okx
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
 
+const deviceProbeTimeout = 5 * time.Second
+
 func currentDeviceContext() (DeviceContext, error) {
-	context := DeviceContext{ExtensionID: ExtensionID}
+	device := DeviceContext{ExtensionID: ExtensionID}
 	switch runtime.GOOS {
 	case "darwin":
-		context.PlatformOS = "mac"
-		context.CPUModel = commandOutput("sysctl", "-n", "machdep.cpu.brand_string")
-		if context.CPUModel == "" {
-			context.CPUModel = macChipName()
+		device.PlatformOS = "mac"
+		device.CPUModel = commandOutput("sysctl", "-n", "machdep.cpu.brand_string")
+		if device.CPUModel == "" {
+			device.CPUModel = macChipName()
 		}
 	case "windows":
-		context.PlatformOS = "win"
-		context.CPUModel = commandOutput("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()")
-		if context.CPUModel == "" {
-			context.CPUModel = commandOutput("wmic.exe", "cpu", "get", "name", "/value")
-			context.CPUModel = strings.TrimSpace(strings.TrimPrefix(context.CPUModel, "Name="))
+		device.PlatformOS = "win"
+		device.CPUModel = commandOutput("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()")
+		if device.CPUModel == "" {
+			device.CPUModel = commandOutput("wmic.exe", "cpu", "get", "name", "/value")
+			device.CPUModel = strings.TrimSpace(strings.TrimPrefix(device.CPUModel, "Name="))
 		}
 	case "linux":
-		context.PlatformOS = "linux"
-		context.CPUModel = linuxCPUModel()
+		device.PlatformOS = "linux"
+		device.CPUModel = linuxCPUModel()
 	default:
-		return context, fmt.Errorf("unsupported OKX device platform %q", runtime.GOOS)
+		return device, fmt.Errorf("unsupported OKX device platform %q", runtime.GOOS)
 	}
-	if context.CPUModel == "" {
-		return context, fmt.Errorf("could not determine the CPU model reported to the OKX extension")
+	if device.CPUModel == "" {
+		return device, errors.New("could not determine the CPU model reported to the OKX extension")
 	}
-	return context, nil
+	return device, nil
 }
 
 func commandOutput(name string, args ...string) string {
-	output, err := exec.Command(name, args...).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), deviceProbeTimeout)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, name, args...).Output()
 	if err != nil {
 		return ""
 	}
@@ -49,7 +56,7 @@ func commandOutput(name string, args ...string) string {
 
 func macChipName() string {
 	output := commandOutput("system_profiler", "SPHardwareDataType")
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.SplitSeq(output, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), ":")
 		if ok && (key == "Chip" || key == "Processor Name") {
 			return strings.TrimSpace(value)
@@ -108,12 +115,12 @@ func randomPassword(parsed ParsedVault) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func deviceFactorValues(version int, context DeviceContext) ([]string, error) {
+func deviceFactorValues(version int, device DeviceContext) ([]string, error) {
 	switch version {
 	case 0:
 		return []string{""}, nil
 	case 1:
-		return []string{context.PlatformOS, context.ExtensionID, context.CPUModel}, nil
+		return []string{device.PlatformOS, device.ExtensionID, device.CPUModel}, nil
 	default:
 		return nil, fmt.Errorf("unsupported OKX device factor version %d", version)
 	}

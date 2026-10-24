@@ -75,7 +75,7 @@ func TestRecoverSupportsEntropyArray(t *testing.T) {
 	for i, value := range entropy {
 		values[i] = int(value)
 	}
-	plaintext, _ := json.Marshal(map[string]any{"version": 1, "identifier": "seed-one", "entropy": values})
+	plaintext := mustMarshal(t, map[string]any{"version": 1, "identifier": "seed-one", "entropy": values})
 	mnemonics, err := Recover(DecryptedSeed{SeedIdentifier: "seed-one", Plaintext: plaintext})
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestRecoverRejectsMismatchedSeedIdentifier(t *testing.T) {
 	for i, value := range entropy {
 		entropyObject[big.NewInt(int64(i)).String()] = value
 	}
-	plaintext, _ := json.Marshal(map[string]any{"version": 1, "identifier": "inside", "entropy": entropyObject})
+	plaintext := mustMarshal(t, map[string]any{"version": 1, "identifier": "inside", "entropy": entropyObject})
 	if _, err := Recover(DecryptedSeed{SeedIdentifier: "storage-key", Plaintext: plaintext}); err == nil {
 		t.Fatal("expected mismatched seed identifier to fail")
 	}
@@ -173,7 +173,7 @@ func makeTestEnvelope(t *testing.T, password, seedIdentifier string, discriminat
 		masterKey[i] = byte(i + 1)
 	}
 	keyText := sealTest(t, masterKey, []byte(password), discriminator)
-	keyJSON, _ := json.Marshal(encryptionKeyRecord{Version: 1, EncryptedKey: keyText})
+	keyJSON := mustMarshal(t, encryptionKeyRecord{Version: 1, EncryptedKey: keyText})
 	entropy, err := bip39.EntropyFromMnemonic(testMnemonic)
 	if err != nil {
 		t.Fatal(err)
@@ -183,11 +183,11 @@ func makeTestEnvelope(t *testing.T, password, seedIdentifier string, discriminat
 	for i, value := range entropy {
 		entropyObject[big.NewInt(int64(i)).String()] = value
 	}
-	seedPlaintext, _ := json.Marshal(map[string]any{
+	seedPlaintext := mustMarshal(t, map[string]any{
 		"version": 1, "identifier": seedIdentifier, "name": "Test", "entropy": entropyObject,
 	})
 	seedText := sealTest(t, seedPlaintext, masterKey, discriminator+40)
-	seedJSON, _ := json.Marshal(seedRecord{Version: 1, Content: seedText})
+	seedJSON := mustMarshal(t, seedRecord{Version: 1, Content: seedText})
 	raw, err := json.Marshal(rawVaultEnvelope{
 		EncryptionKeyStorageKey: EncryptionKeyName,
 		EncryptionKey:           keyJSON,
@@ -274,4 +274,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

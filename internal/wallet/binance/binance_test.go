@@ -56,7 +56,7 @@ func TestRecoverSupportsNumericMnemonicAndRejectsNonHD(t *testing.T) {
 	for i := range testMnemonic {
 		values[i] = int(testMnemonic[i])
 	}
-	plaintext, _ := json.Marshal([]map[string]any{
+	plaintext := mustMarshal(t, []map[string]any{
 		{"type": "privateKey", "data": map[string]any{"mnemonic": testMnemonic}},
 		{"type": "hd", "data": map[string]any{"mnemonic": values}},
 	})
@@ -83,7 +83,7 @@ func TestExtractorReadsQuotedVaultWithoutModifyingLevelDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := makeTestVault(t, "password", 10000, testMnemonic)
-	quoted, _ := json.Marshal(string(raw))
+	quoted := mustMarshal(t, string(raw))
 	if err := db.Put([]byte(StorageKey), quoted, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -160,4 +160,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

@@ -93,7 +93,7 @@ func TestExtractorDoesNotModifyCopiedLevelDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := makeTestVault(t, "password", testMnemonic, 10000)
-	outer, _ := json.Marshal(map[string]string{"vault": string(raw)})
+	outer := mustMarshal(t, map[string]string{"vault": string(raw)})
 	if err := db.Put([]byte("KeyringController"), outer, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -206,4 +206,13 @@ func directoryBytes(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

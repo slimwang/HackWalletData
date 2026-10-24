@@ -3,6 +3,7 @@ package okx
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -83,7 +84,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid OKX Vault envelope: %w", err)
 	}
 	if len(envelope.KeyringController) == 0 {
-		return ParsedVault{}, fmt.Errorf("OKX Vault envelope is missing keyring_controller")
+		return ParsedVault{}, errors.New("OKX Vault envelope is missing keyring_controller")
 	}
 	var controller keyringController
 	if err := json.Unmarshal(envelope.KeyringController, &controller); err != nil {
@@ -98,7 +99,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid OKX vaultV2 JSON: %w", err)
 	}
 	if vault.Data == "" || vault.IV == "" || vault.Salt == "" {
-		return ParsedVault{}, fmt.Errorf("OKX vaultV2 is missing data, iv, or salt")
+		return ParsedVault{}, errors.New("OKX vaultV2 is missing data, iv, or salt")
 	}
 	if !strings.EqualFold(vault.KeyMetadata.Algorithm, "PBKDF2") {
 		return ParsedVault{}, fmt.Errorf("unsupported OKX KDF algorithm %q", vault.KeyMetadata.Algorithm)
@@ -108,7 +109,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("unsupported OKX PBKDF2 hash %q", vault.KeyMetadata.Params.Hash)
 	}
 	if vault.KeyMetadata.Params.Iterations <= 0 {
-		return ParsedVault{}, fmt.Errorf("invalid OKX PBKDF2 iteration count")
+		return ParsedVault{}, errors.New("invalid OKX PBKDF2 iteration count")
 	}
 	data, err := decodeBase64(vault.Data)
 	if err != nil {
@@ -154,14 +155,14 @@ func Inspect(parsed ParsedVault) Inspection {
 
 func decodeVaultV2(raw json.RawMessage) ([]byte, error) {
 	if len(raw) == 0 || string(raw) == "null" {
-		return nil, fmt.Errorf("OKX KeyringController is missing vaultV2")
+		return nil, errors.New("OKX KeyringController is missing vaultV2")
 	}
 	if raw[0] != '"' {
 		return append([]byte(nil), raw...), nil
 	}
 	var encoded string
 	if err := json.Unmarshal(raw, &encoded); err != nil || encoded == "" {
-		return nil, fmt.Errorf("invalid OKX vaultV2 string")
+		return nil, errors.New("invalid OKX vaultV2 string")
 	}
 	return []byte(encoded), nil
 }

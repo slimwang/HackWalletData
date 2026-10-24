@@ -1,8 +1,11 @@
 package chrome
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,7 +25,7 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, _ := json.Marshal(map[string]string{"vault": `{"data":"value"}`})
+	value := mustMarshal(t, map[string]string{"vault": `{"data":"value"}`})
 	if err := db.Put([]byte("KeyringController"), value, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +37,11 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
+	defer func() {
+		if err := cleanup(); err != nil {
+			t.Error(err)
+		}
+	}()
 	if len(warnings) != 0 || len(targets) != 1 {
 		t.Fatalf("targets=%#v warnings=%#v", targets, warnings)
 	}
@@ -59,7 +66,7 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 	if err := copiedDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(copiedValue, value) {
+	if !bytes.Equal(copiedValue, value) {
 		t.Fatalf("copied value = %q, want %q", copiedValue, value)
 	}
 	after := readDirectory(t, source)
@@ -90,7 +97,11 @@ func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
+	defer func() {
+		if err := cleanup(); err != nil {
+			t.Error(err)
+		}
+	}()
 	if len(warnings) != 0 || len(targets) != 1 {
 		t.Fatalf("targets=%#v warnings=%#v", targets, warnings)
 	}
@@ -122,7 +133,7 @@ func readDirectory(t *testing.T, dir string) map[string][]byte {
 	}
 	result := make(map[string][]byte)
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() || entry.Name() == "LOCK" {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
@@ -132,4 +143,77 @@ func readDirectory(t *testing.T, dir string) map[string][]byte {
 		result[entry.Name()] = data
 	}
 	return result
+}
+
+func mustMarshal(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// Chrome stays open during collection, so a directory it is still writing to
+// must be retried rather than abandoned on the first inconsistent read.
+func TestRetryWhileSourceChangesSucceedsAfterSourceSettles(t *testing.T) {
+	calls := 0
+	err := retryWhileSourceChanges(func(int) error {
+		calls++
+		if calls < 3 {
+			return fmt.Errorf("%w: 000001.log", errSourceChanged)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 3 {
+		t.Errorf("attempted %d times, want 3", calls)
+	}
+}
+
+func TestRetryWhileSourceChangesGivesUpAfterAllAttempts(t *testing.T) {
+	calls := 0
+	err := retryWhileSourceChanges(func(int) error {
+		calls++
+		return fmt.Errorf("%w: 000001.log", errSourceChanged)
+	})
+	if !errors.Is(err, errSourceChanged) {
+		t.Fatalf("returned %v, want errSourceChanged", err)
+	}
+	if calls != copyAttempts {
+		t.Errorf("attempted %d times, want %d", calls, copyAttempts)
+	}
+}
+
+// A missing directory or a permission problem is not transient; retrying it
+// would just delay the warning.
+func TestRetryWhileSourceChangesDoesNotRetryOtherErrors(t *testing.T) {
+	calls := 0
+	sentinel := errors.New("no LevelDB files found")
+	err := retryWhileSourceChanges(func(int) error {
+		calls++
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("returned %v, want %v", err, sentinel)
+	}
+	if calls != 1 {
+		t.Errorf("attempted %d times, want 1", calls)
+	}
+}
+
+func TestCopyConsistentDirectorySucceedsOnStableSource(t *testing.T) {
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "CURRENT"), []byte("MANIFEST-000001\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(t.TempDir(), "copy")
+	if err := copyConsistentDirectory(source, destination); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, "CURRENT")); err != nil {
+		t.Fatal(err)
+	}
 }

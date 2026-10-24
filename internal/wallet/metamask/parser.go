@@ -3,6 +3,7 @@ package metamask
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -49,7 +50,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 		return ParsedVault{}, fmt.Errorf("invalid MetaMask Vault JSON: %w", err)
 	}
 	if vault.Data == "" || vault.IV == "" || vault.Salt == "" {
-		return ParsedVault{}, fmt.Errorf("MetaMask Vault is missing data, iv, or salt")
+		return ParsedVault{}, errors.New("MetaMask Vault is missing data, iv, or salt")
 	}
 	data, err := base64.StdEncoding.DecodeString(vault.Data)
 	if err != nil {
