@@ -20,7 +20,7 @@ import (
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/crypto/sha3"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -149,14 +149,14 @@ func TestExtractorPreservesPasskeyBridgeForLaterRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.Authentication != wallet.AuthenticationWebAuthnPlatform {
+	if parsed.Authentication != types.AuthenticationWebAuthnPlatform {
 		t.Fatalf("unexpected authentication method %q", parsed.Authentication)
 	}
 	if _, err := Decrypt(parsed, "irrelevant"); err == nil {
 		t.Fatal("expected passkey authentication to be unsupported")
 	} else {
-		var unsupported *wallet.UnsupportedAuthenticationError
-		if !errors.As(err, &unsupported) || unsupported.Method != wallet.AuthenticationWebAuthnPlatform {
+		var unsupported *types.UnsupportedAuthenticationError
+		if !errors.As(err, &unsupported) || unsupported.Method != types.AuthenticationWebAuthnPlatform {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}
@@ -195,7 +195,7 @@ func TestExtractorIgnoresStalePasskeyBridgeWhenStoreUsesPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.Authentication != wallet.AuthenticationPassword {
+	if parsed.Authentication != types.AuthenticationPassword {
 		t.Fatalf("unexpected authentication method %q", parsed.Authentication)
 	}
 	if _, err := Decrypt(parsed, "password"); err != nil {

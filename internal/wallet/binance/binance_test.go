@@ -19,7 +19,7 @@ import (
 const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 
 func TestParseDecryptRecover(t *testing.T) {
-	raw := makeTestVault(t, "correct password", 600000, testMnemonic)
+	raw := makeTestVault(t, "correct password", 600000)
 	parsed, err := Parse(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestParseDecryptRecover(t *testing.T) {
 }
 
 func TestDecryptRejectsWrongPassword(t *testing.T) {
-	parsed, err := Parse(makeTestVault(t, "correct", 10000, testMnemonic))
+	parsed, err := Parse(makeTestVault(t, "correct", 10000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestExtractorReadsQuotedVaultWithoutModifyingLevelDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := makeTestVault(t, "password", 10000, testMnemonic)
+	raw := makeTestVault(t, "password", 10000)
 	quoted := mustMarshal(t, string(raw))
 	if err := db.Put([]byte(StorageKey), quoted, nil); err != nil {
 		t.Fatal(err)
@@ -110,11 +110,11 @@ func TestExtractorReadsQuotedVaultWithoutModifyingLevelDB(t *testing.T) {
 	}
 }
 
-func makeTestVault(t *testing.T, password string, iterations int, mnemonic string) json.RawMessage {
+func makeTestVault(t *testing.T, password string, iterations int) json.RawMessage {
 	t.Helper()
 	plaintext, err := json.Marshal([]map[string]any{{
 		"type": "hd", "walletId": "wallet-one",
-		"data": map[string]any{"accountIds": []string{"wallet-one"}, "mnemonic": mnemonic},
+		"data": map[string]any{"accountIds": []string{"wallet-one"}, "mnemonic": testMnemonic},
 	}})
 	if err != nil {
 		t.Fatal(err)

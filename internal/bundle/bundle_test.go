@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 func TestWriteReadAndRejectOverwrite(t *testing.T) {
-	record, err := wallet.NewVaultRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{
+	record, err := types.NewVaultRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{
   "data": "abc",
   "unknown": {"kept": true}
 }`))
@@ -18,7 +18,7 @@ func TestWriteReadAndRejectOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "Vaults.hwd")
-	value := New("test", []wallet.VaultRecord{record}, nil)
+	value := New("test", []types.VaultRecord{record}, nil)
 	if err := Write(path, value); err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +40,12 @@ func TestWriteReadAndRejectOverwrite(t *testing.T) {
 }
 
 func TestReadRejectsTamperedRawVault(t *testing.T) {
-	record, err := wallet.NewVaultRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{"data":"abc"}`))
+	record, err := types.NewVaultRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{"data":"abc"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "Vaults.hwd")
-	if err := Write(path, New("test", []wallet.VaultRecord{record}, nil)); err != nil {
+	if err := Write(path, New("test", []types.VaultRecord{record}, nil)); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)

@@ -8,20 +8,20 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 const SchemaVersion = 1
 
 type Bundle struct {
-	SchemaVersion int                  `json:"schema_version"`
-	ToolVersion   string               `json:"tool_version"`
-	CreatedAt     time.Time            `json:"created_at"`
-	Vaults        []wallet.VaultRecord `json:"vaults"`
-	Warnings      []wallet.Warning     `json:"warnings,omitempty"`
+	SchemaVersion int                 `json:"schema_version"`
+	ToolVersion   string              `json:"tool_version"`
+	CreatedAt     time.Time           `json:"created_at"`
+	Vaults        []types.VaultRecord `json:"vaults"`
+	Warnings      []types.Warning     `json:"warnings,omitempty"`
 }
 
-func New(toolVersion string, vaults []wallet.VaultRecord, warnings []wallet.Warning) Bundle {
+func New(toolVersion string, vaults []types.VaultRecord, warnings []types.Warning) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
 		ToolVersion:   toolVersion,

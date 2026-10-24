@@ -10,13 +10,8 @@ import (
 
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/recovery"
+	"github.com/slimwang/HackWalletData/internal/types"
 	"github.com/slimwang/HackWalletData/internal/wallet"
-	"github.com/slimwang/HackWalletData/internal/wallet/binance"
-	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
-	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
-	"github.com/slimwang/HackWalletData/internal/wallet/okx"
-	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
-	"github.com/slimwang/HackWalletData/internal/wallet/trust"
 )
 
 type recoveredVault struct {
@@ -79,7 +74,7 @@ func runRecover(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 
 func reportRecoveryFailures(failures []recovery.Failure, stderr io.Writer) {
 	for _, failure := range failures {
-		if unsupported, ok := errors.AsType[*wallet.UnsupportedAuthenticationError](failure.Err); ok {
+		if unsupported, ok := errors.AsType[*types.UnsupportedAuthenticationError](failure.Err); ok {
 			fmt.Fprintf(stderr, "[WARN] %s/%s recovery was skipped: %v\n", failure.Record.Wallet, failure.Record.ID, unsupported)
 			continue
 		}
@@ -120,101 +115,10 @@ func writeRecoveryResults(matches []recovery.Match, includePassword bool, output
 	return 0
 }
 
-func attemptRecovery(record wallet.VaultRecord, password string) ([]string, error) {
-	switch record.Wallet {
-	case binance.Name:
-		return recoverBinance(record, password)
-	case coinbase.Name:
-		return recoverCoinbase(record, password)
-	case metamask.Name:
-		return recoverMetamask(record, password)
-	case okx.Name:
-		return recoverOkx(record, password)
-	case phantom.Name:
-		return recoverPhantom(record, password)
-	case trust.Name:
-		return recoverTrust(record, password)
-	default:
+func attemptRecovery(record types.VaultRecord, password string) ([]string, error) {
+	supported, ok := wallet.Lookup(record.Wallet)
+	if !ok {
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}
-}
-
-// rejectMismatch maps a wallet's wrong-password error onto the shared candidate-rejected signal.
-func rejectMismatch(err, mismatch error) error {
-	if errors.Is(err, mismatch) {
-		return recovery.ErrCandidateRejected
-	}
-	return err
-}
-
-func recoverBinance(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := binance.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := binance.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, binance.ErrPasswordMismatch)
-	}
-	return binance.Recover(decrypted)
-}
-
-func recoverCoinbase(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := coinbase.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := coinbase.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, coinbase.ErrPasswordMismatch)
-	}
-	return coinbase.Recover(decrypted)
-}
-
-func recoverMetamask(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := metamask.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := metamask.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, metamask.ErrPasswordMismatch)
-	}
-	return metamask.Recover(decrypted)
-}
-
-func recoverOkx(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := okx.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := okx.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, okx.ErrPasswordMismatch)
-	}
-	return okx.Recover(decrypted)
-}
-
-func recoverPhantom(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := phantom.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := phantom.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, phantom.ErrPasswordMismatch)
-	}
-	return phantom.Recover(decrypted)
-}
-
-func recoverTrust(record wallet.VaultRecord, password string) ([]string, error) {
-	parsed, err := trust.Parse(record.RawVault)
-	if err != nil {
-		return nil, err
-	}
-	decrypted, err := trust.Decrypt(parsed, password)
-	if err != nil {
-		return nil, rejectMismatch(err, trust.ErrPasswordMismatch)
-	}
-	return trust.Recover(decrypted)
+	return supported.Recover(record.RawVault, password)
 }

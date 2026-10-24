@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/slimwang/HackWalletData/internal/types"
+
 	"github.com/syndtr/goleveldb/leveldb"
 )
 
@@ -32,7 +34,7 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 	defer db.Close()
 	before := readDirectory(t, source)
 	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
-		"wallet": {ID: extensionID, Storage: LocalExtensionSettings},
+		"wallet": {ID: extensionID, Storage: types.LocalExtensionSettings},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +80,7 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 	base := t.TempDir()
 	extensionID := "extension-id"
-	source := filepath.Join(base, "Default", "IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
+	source := filepath.Join(base, "Default", "types.IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
 	if err := os.MkdirAll(source, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +94,7 @@ func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 	defer db.Close()
 
 	targets, warnings, cleanup, err := CollectFromBase(context.Background(), base, map[string]ExtensionLocation{
-		"wallet": {ID: extensionID, Storage: IndexedDB},
+		"wallet": {ID: extensionID, Storage: types.IndexedDB},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +108,7 @@ func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 		t.Fatalf("targets=%#v warnings=%#v", targets, warnings)
 	}
 	if !isLevelDBDir(targets[0].TempDir) {
-		t.Fatal("copied IndexedDB target is not a LevelDB directory")
+		t.Fatal("copied types.IndexedDB target is not a LevelDB directory")
 	}
 	copiedDB, err := leveldb.OpenFile(targets[0].TempDir, nil)
 	if err != nil {

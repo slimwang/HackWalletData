@@ -8,13 +8,8 @@ import (
 	"io"
 
 	"github.com/slimwang/HackWalletData/internal/bundle"
+	"github.com/slimwang/HackWalletData/internal/types"
 	"github.com/slimwang/HackWalletData/internal/wallet"
-	"github.com/slimwang/HackWalletData/internal/wallet/binance"
-	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
-	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
-	"github.com/slimwang/HackWalletData/internal/wallet/okx"
-	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
-	"github.com/slimwang/HackWalletData/internal/wallet/trust"
 )
 
 type inspectedVault struct {
@@ -31,7 +26,7 @@ type inspectionOutput struct {
 	SchemaVersion int              `json:"schema_version"`
 	ToolVersion   string           `json:"tool_version"`
 	Vaults        []inspectedVault `json:"vaults"`
-	Warnings      []wallet.Warning `json:"warnings,omitempty"`
+	Warnings      []types.Warning  `json:"warnings,omitempty"`
 }
 
 func runInspect(args []string, stdout, stderr io.Writer) int {
@@ -81,45 +76,10 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func inspectVault(record wallet.VaultRecord) (any, error) {
-	switch record.Wallet {
-	case binance.Name:
-		parsed, err := binance.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return binance.Inspect(parsed), nil
-	case coinbase.Name:
-		parsed, err := coinbase.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return coinbase.Inspect(parsed), nil
-	case metamask.Name:
-		parsed, err := metamask.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return metamask.Inspect(parsed), nil
-	case okx.Name:
-		parsed, err := okx.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return okx.Inspect(parsed), nil
-	case phantom.Name:
-		parsed, err := phantom.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return phantom.Inspect(parsed), nil
-	case trust.Name:
-		parsed, err := trust.Parse(record.RawVault)
-		if err != nil {
-			return nil, err
-		}
-		return trust.Inspect(parsed), nil
-	default:
+func inspectVault(record types.VaultRecord) (any, error) {
+	supported, ok := wallet.Lookup(record.Wallet)
+	if !ok {
 		return nil, errors.New("wallet parser is not available")
 	}
+	return supported.Inspect(record.RawVault)
 }

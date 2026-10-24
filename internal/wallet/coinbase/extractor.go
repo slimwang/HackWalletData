@@ -10,10 +10,10 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
-func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []wallet.Warning, error) {
+func Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error) {
 	db, err := leveldb.OpenFile(levelDBDir, &opt.Options{
 		ReadOnly: true, ErrorIfMissing: true, Comparer: indexedDBComparer{},
 	})
@@ -25,7 +25,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
 	seen := make(map[string]struct{})
-	var records []wallet.VaultRecord
+	var records []types.VaultRecord
 	for iter.Next() {
 		if !isSecretsRecordKey(iter.Key()) || !bytes.Contains(iter.Value(), valuePropertyMarker) {
 			continue
@@ -37,7 +37,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		if err != nil {
 			return nil, nil, err
 		}
-		record, err := wallet.NewVaultRecord(Name, browser, profile, Format, envelope)
+		record, err := types.NewVaultRecord(Name, browser, profile, Format, envelope)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -9,10 +9,10 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
-func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []wallet.Warning, error) {
+func Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error) {
 	db, err := leveldb.OpenFile(levelDBDir, &opt.Options{ReadOnly: true, ErrorIfMissing: true})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open copied Trust Wallet LevelDB: %w", err)
@@ -32,7 +32,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 	if err != nil {
 		return nil, warnings, err
 	}
-	record, err := wallet.NewVaultRecord(Name, browser, profile, Format, raw)
+	record, err := types.NewVaultRecord(Name, browser, profile, Format, raw)
 	if err != nil {
 		return nil, warnings, err
 	}
@@ -40,7 +40,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		return nil, warnings, err
 	}
 	record.Warnings = append(record.Warnings, warnings...)
-	return []wallet.VaultRecord{record}, warnings, nil
+	return []types.VaultRecord{record}, warnings, nil
 }
 
 func readRecord(db *leveldb.DB, records map[string]json.RawMessage, key string) (bool, error) {
@@ -76,8 +76,8 @@ func readFixedRecords(db *leveldb.DB, records map[string]json.RawMessage) error 
 	return nil
 }
 
-func readWalletLists(db *leveldb.DB, records map[string]json.RawMessage, browser, profile string) ([]wallet.Warning, error) {
-	var warnings []wallet.Warning
+func readWalletLists(db *leveldb.DB, records map[string]json.RawMessage, browser, profile string) ([]types.Warning, error) {
+	var warnings []types.Warning
 	foundList := false
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
@@ -119,8 +119,8 @@ func decodeWalletList(value []byte, key string) ([]string, string) {
 	return walletIDs, ""
 }
 
-func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletIDs []string, listKey, browser, profile string) []wallet.Warning {
-	var warnings []wallet.Warning
+func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletIDs []string, listKey, browser, profile string) []types.Warning {
+	var warnings []types.Warning
 	for _, walletID := range walletIDs {
 		stored, err := db.Get([]byte(walletID), nil)
 		if err != nil {
@@ -136,8 +136,8 @@ func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletID
 	return warnings
 }
 
-func extractionWarning(browser, profile, detail string) wallet.Warning {
-	return wallet.Warning{
+func extractionWarning(browser, profile, detail string) types.Warning {
+	return types.Warning{
 		Code:    "trust_extraction_warning",
 		Message: fmt.Sprintf("%s/%s/%s %s", browser, profile, Name, detail),
 	}

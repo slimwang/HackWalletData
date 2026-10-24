@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/pbkdf2"
 
 	"github.com/slimwang/HackWalletData/internal/bundle"
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
 )
 
@@ -95,12 +95,12 @@ func TestRecoverPasswordFileReportsMatchedCandidate(t *testing.T) {
 func writeAppTestBundle(t *testing.T, password string, iterations int) string {
 	t.Helper()
 	raw := makeAppTestVault(t, password, iterations)
-	record, err := wallet.NewVaultRecord(metamask.Name, "chrome", "Default", metamask.Format, raw)
+	record, err := types.NewVaultRecord(metamask.Name, "chrome", "Default", metamask.Format, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "Vaults.hwd")
-	if err := bundle.Write(path, bundle.New("test", []wallet.VaultRecord{record}, nil)); err != nil {
+	if err := bundle.Write(path, bundle.New("test", []types.VaultRecord{record}, nil)); err != nil {
 		t.Fatal(err)
 	}
 	return path

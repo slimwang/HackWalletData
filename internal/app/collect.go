@@ -9,13 +9,8 @@ import (
 
 	"github.com/slimwang/HackWalletData/internal/bundle"
 	"github.com/slimwang/HackWalletData/internal/collector/chrome"
+	"github.com/slimwang/HackWalletData/internal/types"
 	"github.com/slimwang/HackWalletData/internal/wallet"
-	"github.com/slimwang/HackWalletData/internal/wallet/binance"
-	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
-	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
-	"github.com/slimwang/HackWalletData/internal/wallet/okx"
-	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
-	"github.com/slimwang/HackWalletData/internal/wallet/trust"
 )
 
 func runCollect(args []string, stdout, stderr io.Writer) int {
@@ -36,14 +31,11 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), map[string]chrome.ExtensionLocation{
-		binance.Name:  {ID: binance.ExtensionID, Storage: chrome.LocalExtensionSettings},
-		coinbase.Name: {ID: coinbase.ExtensionID, Storage: chrome.IndexedDB},
-		metamask.Name: {ID: metamask.ExtensionID, Storage: chrome.LocalExtensionSettings},
-		okx.Name:      {ID: okx.ExtensionID, Storage: chrome.LocalExtensionSettings},
-		phantom.Name:  {ID: phantom.ExtensionID, Storage: chrome.LocalExtensionSettings},
-		trust.Name:    {ID: trust.ExtensionID, Storage: chrome.LocalExtensionSettings},
-	})
+	extensions := make(map[string]chrome.ExtensionLocation)
+	for _, supported := range wallet.All() {
+		extensions[supported.Name()] = chrome.ExtensionLocation{ID: supported.ExtensionID(), Storage: supported.Storage()}
+	}
+	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), extensions)
 	if err != nil {
 		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
 		return 1
@@ -54,9 +46,9 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		}
 	}()
 
-	warnings := make([]wallet.Warning, 0, len(collectionWarnings))
+	warnings := make([]types.Warning, 0, len(collectionWarnings))
 	for _, warning := range collectionWarnings {
-		warnings = append(warnings, wallet.Warning{Code: warning.Code, Message: warning.Message})
+		warnings = append(warnings, types.Warning{Code: warning.Code, Message: warning.Message})
 		fmt.Fprintf(stderr, "[WARN] %s\n", warning.Message)
 	}
 	vaults, extractionWarnings := extractVaults(targets, stderr)
@@ -77,13 +69,13 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func extractVaults(targets []chrome.CollectedTarget, stderr io.Writer) ([]wallet.VaultRecord, []wallet.Warning) {
-	var vaults []wallet.VaultRecord
-	var warnings []wallet.Warning
+func extractVaults(targets []chrome.CollectedTarget, stderr io.Writer) ([]types.VaultRecord, []types.Warning) {
+	var vaults []types.VaultRecord
+	var warnings []types.Warning
 	for _, target := range targets {
 		extracted, extractionWarnings, err := extractTarget(target)
 		if err != nil {
-			warning := wallet.Warning{
+			warning := types.Warning{
 				Code:    "extraction_failed",
 				Message: fmt.Sprintf("%s/%s/%s extraction failed: %v", target.Browser, target.Profile, target.Wallet, err),
 			}
@@ -97,21 +89,10 @@ func extractVaults(targets []chrome.CollectedTarget, stderr io.Writer) ([]wallet
 	return vaults, warnings
 }
 
-func extractTarget(target chrome.CollectedTarget) ([]wallet.VaultRecord, []wallet.Warning, error) {
-	switch target.Wallet {
-	case binance.Name:
-		return binance.Extract(target.TempDir, target.Browser, target.Profile)
-	case coinbase.Name:
-		return coinbase.Extract(target.TempDir, target.Browser, target.Profile)
-	case metamask.Name:
-		return metamask.Extract(target.TempDir, target.Browser, target.Profile)
-	case okx.Name:
-		return okx.Extract(target.TempDir, target.Browser, target.Profile)
-	case phantom.Name:
-		return phantom.Extract(target.TempDir, target.Browser, target.Profile)
-	case trust.Name:
-		return trust.Extract(target.TempDir, target.Browser, target.Profile)
-	default:
+func extractTarget(target chrome.CollectedTarget) ([]types.VaultRecord, []types.Warning, error) {
+	supported, ok := wallet.Lookup(target.Wallet)
+	if !ok {
 		return nil, nil, fmt.Errorf("unsupported collected wallet %q", target.Wallet)
 	}
+	return supported.Extract(target.TempDir, target.Browser, target.Profile)
 }

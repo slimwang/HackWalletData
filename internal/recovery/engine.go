@@ -6,24 +6,21 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
-var (
-	ErrCandidateRejected  = errors.New("candidate rejected")
-	ErrNoCandidateMatched = errors.New("no candidate matched")
-)
+var ErrNoCandidateMatched = errors.New("no candidate matched")
 
-type AttemptFunc func(record wallet.VaultRecord, password string) ([]string, error)
+type AttemptFunc func(record types.VaultRecord, password string) ([]string, error)
 
 type Match struct {
-	Record    wallet.VaultRecord
+	Record    types.VaultRecord
 	Password  string
 	Mnemonics []string
 }
 
 type Failure struct {
-	Record wallet.VaultRecord
+	Record types.VaultRecord
 	Err    error
 }
 
@@ -32,7 +29,7 @@ type Outcome struct {
 	Failures []Failure
 }
 
-func Run(records []wallet.VaultRecord, candidates []string, attempt AttemptFunc) Outcome {
+func Run(records []types.VaultRecord, candidates []string, attempt AttemptFunc) Outcome {
 	workers := max(runtime.GOMAXPROCS(0), 1)
 	var outcome Outcome
 	for _, record := range records {
@@ -52,7 +49,7 @@ type attemptResult struct {
 	err       error
 }
 
-func runRecord(record wallet.VaultRecord, candidates []string, workers int, attempt AttemptFunc) (Match, error) {
+func runRecord(record types.VaultRecord, candidates []string, workers int, attempt AttemptFunc) (Match, error) {
 	if len(candidates) == 0 {
 		return Match{}, ErrNoCandidateMatched
 	}
@@ -69,7 +66,7 @@ func runRecord(record wallet.VaultRecord, candidates []string, workers int, atte
 		group.Go(func() {
 			for candidate := range jobs {
 				mnemonics, err := attempt(record, candidate)
-				if errors.Is(err, ErrCandidateRejected) {
+				if errors.Is(err, types.ErrCandidateRejected) {
 					continue
 				}
 				if err != nil {

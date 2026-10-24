@@ -83,7 +83,8 @@ Recovery:
 - `internal/wallet/binance` independently owns Binance keyring-Vault extraction, PBKDF2/AES-GCM decryption, and HD-keyring recovery.
 - `internal/wallet/trust` owns Trust Wallet record aggregation, the password-derived Vault path, Wallet Core StoredKey decryption, and mnemonic recovery.
 - `internal/wallet/coinbase` owns Coinbase IndexedDB record extraction, V8 string-property parsing, per-account PBKDF2/AES-GCM decryption, and mnemonic recovery.
-- `internal/wallet` defines the small shared authentication vocabulary and unsupported-authentication result used consistently by wallet implementations and the CLI.
+- `internal/types` defines the shared vocabulary every other package speaks: Vault records, warnings, extension storage kinds, the authentication methods, and the rejected-candidate sentinel.
+- `internal/wallet` is the registry. It declares the `Wallet` interface each wallet package implements and is the single place a new wallet is registered; the CLI dispatches through it and never names a wallet directly.
 - `internal/bundle` owns `.hwd` validation and writing.
 - `internal/recovery` owns password candidate scheduling and result aggregation.
 - `internal/app` connects those components to the single CLI binary.

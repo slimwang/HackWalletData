@@ -9,10 +9,10 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
-func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []wallet.Warning, error) {
+func Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error) {
 	db, err := leveldb.OpenFile(levelDBDir, &opt.Options{ReadOnly: true, ErrorIfMissing: true})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open copied Phantom LevelDB: %w", err)
@@ -32,15 +32,15 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
-	var records []wallet.VaultRecord
-	var warnings []wallet.Warning
+	var records []types.VaultRecord
+	var warnings []types.Warning
 	for iter.Next() {
 		seedStorageKey := string(iter.Key())
 		if !strings.HasPrefix(seedStorageKey, SeedStorageKeyPrefix) {
 			continue
 		}
 		if !json.Valid(iter.Value()) {
-			warnings = append(warnings, wallet.Warning{
+			warnings = append(warnings, types.Warning{
 				Code:    "phantom_seed_extraction_failed",
 				Message: fmt.Sprintf("%s/%s/%s seed %q is not valid JSON", browser, profile, Name, seedStorageKey),
 			})
@@ -55,12 +55,12 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		if err != nil {
 			return nil, nil, err
 		}
-		record, err := wallet.NewVaultRecord(Name, browser, profile, Format, envelope)
+		record, err := types.NewVaultRecord(Name, browser, profile, Format, envelope)
 		if err != nil {
 			return nil, nil, err
 		}
 		if _, err := Parse(record.RawVault); err != nil {
-			warnings = append(warnings, wallet.Warning{
+			warnings = append(warnings, types.Warning{
 				Code:    "phantom_seed_extraction_failed",
 				Message: fmt.Sprintf("%s/%s/%s seed %q is unsupported: %v", browser, profile, Name, seedStorageKey, err),
 			})

@@ -8,7 +8,7 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 type keyringController struct {
@@ -19,7 +19,7 @@ type extensionState struct {
 	KeyringController json.RawMessage `json:"KeyringController"`
 }
 
-func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []wallet.Warning, error) {
+func Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error) {
 	db, err := leveldb.OpenFile(levelDBDir, &opt.Options{ReadOnly: true, ErrorIfMissing: true})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open copied MetaMask LevelDB: %w", err)
@@ -28,12 +28,12 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
-	var records []wallet.VaultRecord
+	var records []types.VaultRecord
 	seen := make(map[string]struct{})
 	for iter.Next() {
 		rawVaults := extractRawVaults(string(iter.Key()), iter.Value())
 		for _, rawVault := range rawVaults {
-			record, err := wallet.NewVaultRecord(Name, browser, profile, Format, rawVault)
+			record, err := types.NewVaultRecord(Name, browser, profile, Format, rawVault)
 			if err != nil {
 				return nil, nil, err
 			}

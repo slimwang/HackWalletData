@@ -8,10 +8,10 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
-func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []wallet.Warning, error) {
+func Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error) {
 	db, err := leveldb.OpenFile(levelDBDir, &opt.Options{ReadOnly: true, ErrorIfMissing: true})
 	if err != nil {
 		return nil, nil, fmt.Errorf("open copied OKX LevelDB: %w", err)
@@ -29,7 +29,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 	if err != nil {
 		return nil, nil, err
 	}
-	record, err := wallet.NewVaultRecord(Name, browser, profile, Format, envelope)
+	record, err := types.NewVaultRecord(Name, browser, profile, Format, envelope)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -43,7 +43,7 @@ func Extract(levelDBDir, browser, profile string) ([]wallet.VaultRecord, []walle
 		}
 		return nil, nil, err
 	}
-	return []wallet.VaultRecord{record}, nil, nil
+	return []types.VaultRecord{record}, nil, nil
 }
 
 func readController(db *leveldb.DB) (string, json.RawMessage, error) {

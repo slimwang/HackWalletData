@@ -4,17 +4,17 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 func TestRunMatchesCandidateAndReportsPartialFailure(t *testing.T) {
-	records := []wallet.VaultRecord{{ID: "one"}, {ID: "two"}}
-	outcome := Run(records, []string{"bad", "correct"}, func(record wallet.VaultRecord, password string) ([]string, error) {
+	records := []types.VaultRecord{{ID: "one"}, {ID: "two"}}
+	outcome := Run(records, []string{"bad", "correct"}, func(record types.VaultRecord, password string) ([]string, error) {
 		if record.ID == "two" {
 			return nil, errors.New("malformed vault")
 		}
 		if password != "correct" {
-			return nil, ErrCandidateRejected
+			return nil, types.ErrCandidateRejected
 		}
 		return []string{"mnemonic"}, nil
 	})
@@ -27,8 +27,8 @@ func TestRunMatchesCandidateAndReportsPartialFailure(t *testing.T) {
 }
 
 func TestRunReturnsNoMatch(t *testing.T) {
-	outcome := Run([]wallet.VaultRecord{{ID: "one"}}, []string{"bad"}, func(wallet.VaultRecord, string) ([]string, error) {
-		return nil, ErrCandidateRejected
+	outcome := Run([]types.VaultRecord{{ID: "one"}}, []string{"bad"}, func(types.VaultRecord, string) ([]string, error) {
+		return nil, types.ErrCandidateRejected
 	})
 	if len(outcome.Matches) != 0 || len(outcome.Failures) != 1 || !errors.Is(outcome.Failures[0].Err, ErrNoCandidateMatched) {
 		t.Fatalf("unexpected outcome: %#v", outcome)

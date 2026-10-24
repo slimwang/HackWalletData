@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/HackWalletData/internal/types"
 )
 
 const (
@@ -69,7 +69,7 @@ type storedKeyCrypto struct {
 }
 
 type ParsedVault struct {
-	Authentication wallet.AuthenticationMethod
+	Authentication types.AuthenticationMethod
 	PasswordSalt   []byte
 	VaultData      []byte
 	VaultIV        []byte
@@ -95,11 +95,11 @@ type ParsedStoredKey struct {
 }
 
 type Inspection struct {
-	Authentication wallet.AuthenticationMethod `json:"authentication"`
-	Password       PasswordInspection          `json:"password_derivation"`
-	Vault          VaultInspection             `json:"vault_encryption"`
-	WalletLists    int                         `json:"wallet_list_count"`
-	StoredKeys     []StoredKeyInspection       `json:"stored_keys"`
+	Authentication types.AuthenticationMethod `json:"authentication"`
+	Password       PasswordInspection         `json:"password_derivation"`
+	Vault          VaultInspection            `json:"vault_encryption"`
+	WalletLists    int                        `json:"wallet_list_count"`
+	StoredKeys     []StoredKeyInspection      `json:"stored_keys"`
 }
 
 type PasswordInspection struct {
@@ -174,7 +174,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	}, nil
 }
 
-func parseAuthentication(records map[string]json.RawMessage) (wallet.AuthenticationMethod, error) {
+func parseAuthentication(records map[string]json.RawMessage) (types.AuthenticationMethod, error) {
 	_, hasPasskeyVault := records[PasskeyVaultStorageKey]
 	_, hasPasskeyKDF := records[PasskeyKDFStorageKey]
 	if hasPasskeyVault != hasPasskeyKDF {
@@ -185,9 +185,9 @@ func parseAuthentication(records map[string]json.RawMessage) (wallet.Authenticat
 		return "", errors.New("Trust Wallet RawVault is missing the active passkey bridge")
 	}
 	if (storeKnown && storeActive) || (!storeKnown && hasPasskeyVault) {
-		return wallet.AuthenticationWebAuthnPlatform, nil
+		return types.AuthenticationWebAuthnPlatform, nil
 	}
-	return wallet.AuthenticationPassword, nil
+	return types.AuthenticationPassword, nil
 }
 
 func parsePasswordSalt(records map[string]json.RawMessage) ([]byte, error) {
