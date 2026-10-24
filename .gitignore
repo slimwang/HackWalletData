@@ -20,6 +20,8 @@
 !SECURITY.md
 !CONTRIBUTING.md
 !/docs/*.md
+!/testdata/**/*.json
+!/testdata/README.md
 !*.go
 !go.mod
 !go.sum

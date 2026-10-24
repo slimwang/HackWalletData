@@ -25,9 +25,13 @@ const (
 	PasskeyVaultStorageKey = "passkey:vault"
 	PasskeyKDFStorageKey   = "trust:passkeys:pbkdf2"
 
-	passwordIterations = 20000
-	passwordKeyBytes   = 512
-	vaultIterations    = 10000
+	// Trust Wallet 2.91.2 omitted the iteration count and derived the unlock
+	// secret with 20000. Later versions record their own count, which has since
+	// risen to 210000, so the stored value wins whenever it is present.
+	defaultPasswordIterations = 20000
+	maxPasswordIterations     = 10_000_000
+	passwordKeyBytes          = 512
+	vaultIterations           = 10000
 )
 
 type rawVaultEnvelope struct {
@@ -35,7 +39,8 @@ type rawVaultEnvelope struct {
 }
 
 type passwordKDFJSON struct {
-	Salt string `json:"salt"`
+	Salt       string `json:"salt"`
+	Iterations int    `json:"iterations,omitempty"`
 }
 
 type browserVaultJSON struct {
@@ -69,13 +74,14 @@ type storedKeyCrypto struct {
 }
 
 type ParsedVault struct {
-	Authentication types.AuthenticationMethod
-	PasswordSalt   []byte
-	VaultData      []byte
-	VaultIV        []byte
-	VaultSalt      []byte
-	WalletLists    map[string][]string
-	StoredKeys     map[string]ParsedStoredKey
+	Authentication     types.AuthenticationMethod
+	PasswordSalt       []byte
+	PasswordIterations int
+	VaultData          []byte
+	VaultIV            []byte
+	VaultSalt          []byte
+	WalletLists        map[string][]string
+	StoredKeys         map[string]ParsedStoredKey
 }
 
 type ParsedStoredKey struct {
@@ -146,7 +152,7 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	if err != nil {
 		return ParsedVault{}, err
 	}
-	passwordSalt, err := parsePasswordSalt(envelope.Records)
+	passwordSalt, passwordIterations, err := parsePasswordKDF(envelope.Records)
 	if err != nil {
 		return ParsedVault{}, err
 	}
@@ -164,13 +170,15 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 	}
 
 	return ParsedVault{
-		Authentication: authentication,
-		PasswordSalt:   passwordSalt,
-		VaultData:      vault.Data,
-		VaultIV:        vault.IV,
-		VaultSalt:      vault.Salt,
-		WalletLists:    walletLists,
-		StoredKeys:     storedKeys,
+		Authentication:     authentication,
+		PasswordSalt:       passwordSalt,
+		PasswordIterations: passwordIterations,
+
+		VaultData:   vault.Data,
+		VaultIV:     vault.IV,
+		VaultSalt:   vault.Salt,
+		WalletLists: walletLists,
+		StoredKeys:  storedKeys,
 	}, nil
 }
 
@@ -190,20 +198,27 @@ func parseAuthentication(records map[string]json.RawMessage) (types.Authenticati
 	return types.AuthenticationPassword, nil
 }
 
-func parsePasswordSalt(records map[string]json.RawMessage) ([]byte, error) {
+func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, error) {
 	passwordRaw, err := requiredRecord(records, PasswordKDFStorageKey)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var passwordKDF passwordKDFJSON
 	if err := json.Unmarshal(passwordRaw, &passwordKDF); err != nil {
-		return nil, fmt.Errorf("invalid Trust Wallet %s record: %w", PasswordKDFStorageKey, err)
+		return nil, 0, fmt.Errorf("invalid Trust Wallet %s record: %w", PasswordKDFStorageKey, err)
 	}
 	salt, err := decodeHex(passwordKDF.Salt)
 	if err != nil || len(salt) == 0 {
-		return nil, errors.New("invalid Trust Wallet password salt")
+		return nil, 0, errors.New("invalid Trust Wallet password salt")
 	}
-	return salt, nil
+	iterations := passwordKDF.Iterations
+	if iterations == 0 {
+		iterations = defaultPasswordIterations
+	}
+	if iterations < 0 || iterations > maxPasswordIterations {
+		return nil, 0, fmt.Errorf("Trust Wallet password iteration count %d is out of range", iterations)
+	}
+	return salt, iterations, nil
 }
 
 type browserVault struct {
@@ -320,7 +335,7 @@ func Inspect(parsed ParsedVault) Inspection {
 	inspection := Inspection{
 		Authentication: parsed.Authentication,
 		Password: PasswordInspection{
-			KDF: "pbkdf2-hmac-sha512", Iterations: passwordIterations,
+			KDF: "pbkdf2-hmac-sha512", Iterations: parsed.PasswordIterations,
 			DerivedKeyBytes: passwordKeyBytes, SaltBytes: len(parsed.PasswordSalt),
 		},
 		Vault: VaultInspection{

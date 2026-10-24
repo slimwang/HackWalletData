@@ -1,6 +1,6 @@
 # CFP Test Matrix
 
-Last updated: 2026-07-20
+Last updated: 2026-10-24
 
 This matrix records tests performed against real Chrome profiles containing MetaMask, OKX Wallet, Phantom, Binance Wallet, Trust Wallet, and Coinbase Wallet. Test passwords, Vault contents, and mnemonic phrases are intentionally omitted.
 
@@ -112,6 +112,30 @@ All six producer/consumer directions were then repeated with Coinbase present. M
 
 The same `.hwd` bytes were transferred between systems; no platform conversion was performed. All six producer/consumer directions were exercised independently with OKX, Phantom, Binance, Trust, and Coinbase present in the current bundles. OKX proves that collection-time device inputs can make a device-bound Vault portable; Phantom proves that a two-layer Vault is portable when all required records are preserved together; Binance confirms direct password-encrypted keyring portability without device context; Coinbase confirms that exact IndexedDB logical records remain portable without introducing a raw database bundle format.
 
+## 2026-10-24 re-validation on current wallet versions
+
+The sections above were gathered between 2026-06 and 2026-07. A rebuilt macOS ARM64 lab on the then-current Chrome Web Store releases exposed defects that the fixture-only suite could not, so results are now tied explicitly to the wallet version they were observed on.
+
+| Wallet | Collect | Recover | Finding |
+| --- | --- | --- | --- |
+| MetaMask | Pass | Pass | PBKDF2 600000 read from `keyMetadata`; unchanged |
+| OKX Wallet | Pass | Pass | Device-derived count observed at 661791; read from the record |
+| Phantom | Pass | Pass | scrypt N=4096 r=8 p=1 still correct, but not recorded by the wallet |
+| Binance Wallet | Pass | Pass | Iteration count read from the record; unchanged |
+| Trust Wallet | Pass | Pass after fixes | Vault count raised 20000 to 210000; StoredKey still 20000 |
+| Coinbase Wallet | Pass after fix | Pass | 300000 still correct, but not recorded by the wallet |
+
+Four defects were found and fixed, each invisible to the fixture-only suite because the fixtures asserted the same assumptions the production code made:
+
+1. The Chrome IndexedDB directory was joined as the literal `types.IndexedDB`, so Coinbase never resolved on a real profile and was skipped without a warning. The test fixture used the same wrong literal. Chrome's directory names are now constants with a test that asserts the real on-disk paths.
+2. Trust's password iteration count was hardcoded at 20000 while the record states 210000, and `Inspect` echoed the constant rather than the record. Every candidate was rejected, which is indistinguishable from a wrong password.
+3. Trust encrypts its Vault under the 210000-iteration secret and its Wallet Core StoredKey under the 20000-iteration one, so one profile carries both. Established by sweeping iteration counts, digests, salts and encodings against the real StoredKey MAC until exactly one combination matched.
+4. A Trust profile whose wallet was deleted and re-imported leaves `trust:vaultId` advanced while the live wallet list stays keyed by the previous id, so the decrypted Vault names a record that was never written. Captured as `testdata/trust/deleted-and-reimported.json`.
+
+Trust's split is a finding in its own right: the Vault cost rose roughly tenfold while the StoredKey that actually holds the mnemonic stayed at 20000, so an attacker who targets the StoredKey never pays the increase.
+
+Windows AMD64 and Linux AMD64 have not been rebuilt on the current wallet versions, and the six cross-platform directions have not been re-run since. The Windows Hello Trust boundary case has likewise not been re-checked since Trust changed its key derivation.
+
 ## Automated coverage
 
 - MetaMask string mnemonic and numeric-array mnemonic recovery.
@@ -137,6 +161,9 @@ The same `.hwd` bytes were transferred between systems; no platform conversion w
 
 ## CFP work still pending
 
+- Rebuild the Windows AMD64 and Linux AMD64 labs on current wallet versions.
+- Re-run all six cross-platform bundle directions against those labs.
+- Re-check the Windows Hello Trust boundary case on the current Trust extension.
 - Convert these results into the final demo script and CFP evidence table.
 
 The original three-wallet target is complete, Binance adds a fourth full cross-platform implementation, Trust adds a fifth password-mode implementation across all three target platforms plus a real Windows Hello boundary case, and Coinbase adds a sixth implementation with a different Chrome storage model and LevelDB record encoding. The `.hwd` v1 public record shape and core CLI remain frozen: all implementations use wallet-specific `RawVault` JSON without changing the common `VaultRecord` fields or adding a public normalized cryptographic model.

@@ -15,7 +15,12 @@ const (
 	Name        = "coinbase"
 	ExtensionID = "hnfanknocfeofbddgcijnmhnfnkdnaad"
 	Format      = "coinbase-indexeddb-secrets-v1"
-	Iterations  = 300000
+	// Coinbase does not record its iteration count, so this is read from the
+	// distributed extension rather than observed. Inspect must not present it
+	// as a fact, and a change on Coinbase's side surfaces as a wrong password.
+	Iterations = 300000
+
+	assumedSource = "assumed-from-extension-code"
 )
 
 var valuePropertyMarker = []byte{'"', 5, 'v', 'a', 'l', 'u', 'e', '"'}
@@ -46,6 +51,7 @@ type ParsedVault struct {
 type Inspection struct {
 	KDF              string `json:"kdf"`
 	Iterations       int    `json:"iterations"`
+	IterationsSource string `json:"iterations_source"`
 	Cipher           string `json:"cipher"`
 	EncryptedSecrets int    `json:"encrypted_secrets"`
 	MnemonicAccounts int    `json:"mnemonic_accounts"`
@@ -113,8 +119,12 @@ func Parse(raw json.RawMessage) (ParsedVault, error) {
 
 func Inspect(parsed ParsedVault) Inspection {
 	inspection := Inspection{
-		KDF: "pbkdf2-sha256", Iterations: Iterations, Cipher: "aes-256-gcm",
-		EncryptedSecrets: len(parsed.Secrets), SaltBytes: 32, IVBytes: 12,
+		KDF: "pbkdf2-sha256", Iterations: Iterations, IterationsSource: assumedSource,
+		Cipher: "aes-256-gcm", EncryptedSecrets: len(parsed.Secrets),
+	}
+	if len(parsed.Secrets) > 0 {
+		inspection.SaltBytes = len(parsed.Secrets[0].Salt)
+		inspection.IVBytes = len(parsed.Secrets[0].IV)
 	}
 	for _, secret := range parsed.Secrets {
 		if strings.HasPrefix(secret.AccountID, "mnemonic/") {

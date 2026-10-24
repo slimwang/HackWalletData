@@ -17,6 +17,13 @@ import (
 
 const BrowserName = "chrome"
 
+// Chrome's on-disk directory names. They are constants so a rename of a Go
+// identifier can never rewrite the path a profile is actually read from.
+const (
+	localExtensionSettingsDir = "Local Extension Settings"
+	indexedDBDir              = "IndexedDB"
+)
+
 type CollectedTarget struct {
 	Wallet  string
 	Browser string
@@ -82,6 +89,12 @@ func CollectFromBase(ctx context.Context, baseDir string, extensions map[string]
 				return nil, nil, nil, err
 			}
 			if !isLevelDBDir(extensionDir) {
+				if _, statErr := os.Stat(extensionDir); statErr == nil {
+					warnings = append(warnings, types.Warning{
+						Code:    "storage_not_leveldb",
+						Message: fmt.Sprintf("%s/%s/%s storage exists at %s but holds no LevelDB files", BrowserName, profile, walletName, extensionDir),
+					})
+				}
 				continue
 			}
 			destination := filepath.Join(tempRoot, sanitize(walletName), sanitize(profile))
@@ -110,9 +123,9 @@ func extensionStorageDir(baseDir, profile string, location ExtensionLocation) (s
 	}
 	switch location.Storage {
 	case types.LocalExtensionSettings:
-		return filepath.Join(baseDir, profile, "Local Extension Settings", location.ID), nil
+		return filepath.Join(baseDir, profile, localExtensionSettingsDir, location.ID), nil
 	case types.IndexedDB:
-		return filepath.Join(baseDir, profile, "types.IndexedDB", "chrome-extension_"+location.ID+"_0.indexeddb.leveldb"), nil
+		return filepath.Join(baseDir, profile, indexedDBDir, "chrome-extension_"+location.ID+"_0.indexeddb.leveldb"), nil
 	default:
 		return "", fmt.Errorf("unsupported Chrome extension storage kind %q", location.Storage)
 	}

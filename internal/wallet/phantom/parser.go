@@ -13,10 +13,16 @@ const (
 	Format               = "phantom-encrypted-storage-v1"
 	EncryptionKeyName    = ".phantom-labs.encryption.encryptionKey"
 	SeedStorageKeyPrefix = ".phantom-labs.vault.seed."
-	scryptN              = 1 << 12
-	scryptR              = 8
-	scryptP              = 1
-	derivedKeyBytes      = 32
+	// Phantom records kdf, iterations, digest, salt and nonce, but not the
+	// scrypt cost parameters, so these are read from the distributed extension
+	// rather than observed. A change on Phantom's side looks like a wrong
+	// password, so Inspect must not present them as facts.
+	assumedSource = "assumed-from-extension-code"
+
+	scryptN         = 1 << 12
+	scryptR         = 8
+	scryptP         = 1
+	derivedKeyBytes = 32
 )
 
 type rawVaultEnvelope struct {
@@ -53,6 +59,7 @@ type ParsedVault struct {
 
 type EncryptionInspection struct {
 	KDF                string `json:"kdf"`
+	ScryptParamsSource string `json:"scrypt_params_source"`
 	ScryptN            int    `json:"scrypt_n"`
 	ScryptR            int    `json:"scrypt_r"`
 	ScryptP            int    `json:"scrypt_p"`
@@ -153,7 +160,8 @@ func inspectEncryptedText(value encryptedText) EncryptionInspection {
 	nonce, _ := decodeBase58(value.Nonce)
 	ciphertext, _ := decodeBase58(value.Encrypted)
 	return EncryptionInspection{
-		KDF: value.KDF, ScryptN: scryptN, ScryptR: scryptR, ScryptP: scryptP, DerivedKeyBytes: derivedKeyBytes,
+		KDF: value.KDF, ScryptParamsSource: assumedSource,
+		ScryptN: scryptN, ScryptR: scryptR, ScryptP: scryptP, DerivedKeyBytes: derivedKeyBytes,
 		Cipher: "xsalsa20-poly1305", NonceBytes: len(nonce), EncryptedBytes: len(ciphertext),
 		MetadataIterations: value.Iterations, MetadataDigest: value.Digest,
 	}

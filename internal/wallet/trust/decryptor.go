@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/slimwang/HackWalletData/internal/types"
 
@@ -19,6 +21,10 @@ import (
 )
 
 var ErrPasswordMismatch = errors.New("password did not decrypt Trust Wallet Vault")
+
+// errStoredKeyMAC reports a StoredKey whose MAC rejects the derived key, which
+// is how a wrong unlock secret surfaces at the Wallet Core layer.
+var errStoredKeyMAC = errors.New("Trust Wallet StoredKey MAC verification failed")
 
 type DecryptedState struct {
 	StoredKeys []DecryptedStoredKey
@@ -44,7 +50,7 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 			Method: types.AuthenticationWebAuthnPlatform,
 		}
 	}
-	unlockSecret := deriveUnlockSecret(password, parsed.PasswordSalt)
+	unlockSecret := deriveUnlockSecret(password, parsed.PasswordSalt, parsed.PasswordIterations)
 	vaultKey := pbkdf2.Key([]byte(unlockSecret), parsed.VaultSalt, vaultIterations, 32, sha256.New)
 	defer clearBytes(vaultKey)
 
@@ -71,9 +77,23 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 	}
 	walletIDs, ok := parsed.WalletLists[state.WalletIDsKey]
 	if !ok {
-		return DecryptedState{}, fmt.Errorf("decrypted Trust Wallet Vault references missing wallet list %q", state.WalletIDsKey)
+		// Deleting a wallet and re-importing advances trust:vaultId while the
+		// live wallet list stays under the previous id, so a real profile can
+		// hold a Vault naming a list that was never written. Recovering every
+		// StoredKey still present beats discarding the profile; each one's MAC
+		// decides whether this password actually opens it.
+		walletIDs = everyWalletID(parsed.WalletLists)
+		if len(walletIDs) == 0 {
+			return DecryptedState{}, fmt.Errorf("decrypted Trust Wallet Vault references missing wallet list %q", state.WalletIDsKey)
+		}
 	}
 
+	// Trust Wallet raised the Vault iteration count to 210000 while Wallet Core
+	// still encrypts StoredKeys under the 20000-iteration secret, so one profile
+	// can carry both. The MAC decides which applies; it cannot accept the wrong
+	// one. Deriving the fallback is deferred because it is pure cost otherwise.
+	storedKeySecret := unlockSecret
+	legacySecret := ""
 	result := DecryptedState{}
 	for _, id := range walletIDs {
 		key, ok := parsed.StoredKeys[id]
@@ -83,7 +103,15 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 		if key.Type != "mnemonic" {
 			continue
 		}
-		decrypted, err := decryptStoredKey(key, unlockSecret)
+		decrypted, err := decryptStoredKey(key, storedKeySecret)
+		if errors.Is(err, errStoredKeyMAC) && parsed.PasswordIterations != defaultPasswordIterations {
+			if legacySecret == "" {
+				legacySecret = deriveUnlockSecret(password, parsed.PasswordSalt, defaultPasswordIterations)
+			}
+			if decrypted, err = decryptStoredKey(key, legacySecret); err == nil {
+				storedKeySecret = legacySecret
+			}
+		}
 		if err != nil {
 			return DecryptedState{}, err
 		}
@@ -95,11 +123,28 @@ func Decrypt(parsed ParsedVault, password string) (DecryptedState, error) {
 	return result, nil
 }
 
-func deriveUnlockSecret(password string, salt []byte) string {
+// everyWalletID returns the StoredKey IDs of all wallet lists, deduplicated and
+// ordered so a recovery result does not depend on map iteration order.
+func everyWalletID(walletLists map[string][]string) []string {
+	seen := make(map[string]struct{})
+	var ids []string
+	for _, key := range slices.Sorted(maps.Keys(walletLists)) {
+		for _, id := range walletLists[key] {
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func deriveUnlockSecret(password string, salt []byte, iterations int) string {
 	// Trust Wallet 2.91.2 names this constant BIT_KEY_LEN, but Wallet Core's
 	// PBKDF2 binding interprets it as dkLen bytes. The compatible output is
 	// therefore 512 bytes, encoded by Wallet Core HexCoding with a 0x prefix.
-	derived := pbkdf2.Key([]byte(password), salt, passwordIterations, passwordKeyBytes, sha512.New)
+	derived := pbkdf2.Key([]byte(password), salt, iterations, passwordKeyBytes, sha512.New)
 	defer clearBytes(derived)
 	return "0x" + hex.EncodeToString(derived)
 }
@@ -118,7 +163,7 @@ func decryptStoredKey(key ParsedStoredKey, password string) ([]byte, error) {
 	_, _ = hash.Write(derived[len(derived)-16:])
 	_, _ = hash.Write(key.Ciphertext)
 	if subtle.ConstantTimeCompare(hash.Sum(nil), key.MAC) != 1 {
-		return nil, fmt.Errorf("Trust Wallet StoredKey %q MAC verification failed", key.ID)
+		return nil, fmt.Errorf("%w: StoredKey %q", errStoredKeyMAC, key.ID)
 	}
 	block, err := aes.NewCipher(derived[:16])
 	if err != nil {

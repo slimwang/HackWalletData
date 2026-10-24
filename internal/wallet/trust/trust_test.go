@@ -232,10 +232,38 @@ func makeTestLevelDB(t *testing.T, extra map[string]json.RawMessage) string {
 
 func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
 	t.Helper()
-	passwordSalt := []byte("0123456789abcdef0123456789abcdef")
-	unlockSecret := deriveUnlockSecret(password, passwordSalt)
+	return buildTestEnvelope(t, password, 0)
+}
 
-	storedKey := makeTestStoredKey(t, "wallet-one", unlockSecret, testMnemonic)
+// iterations of 0 writes no iteration field, matching Trust Wallet 2.91.2.
+func makeTestEnvelopeWithIterations(t *testing.T, password string, iterations int) json.RawMessage {
+	t.Helper()
+	return buildTestEnvelope(t, password, iterations)
+}
+
+func buildTestEnvelope(t *testing.T, password string, iterations int) json.RawMessage {
+	t.Helper()
+	return buildTestEnvelopeSplit(t, password, iterations, 0)
+}
+
+// storedKeyIterations of 0 encrypts the StoredKey under the same secret as the
+// Vault. A non-zero value models Trust Wallet raising only the Vault count.
+func buildTestEnvelopeSplit(t *testing.T, password string, iterations, storedKeyIterations int) json.RawMessage {
+	t.Helper()
+	// An out-of-range count is written to the record verbatim but never used to
+	// derive, since Parse rejects it before any key derivation happens.
+	derivationIterations := iterations
+	if derivationIterations <= 0 || derivationIterations > maxPasswordIterations {
+		derivationIterations = defaultPasswordIterations
+	}
+	passwordSalt := []byte("0123456789abcdef0123456789abcdef")
+	unlockSecret := deriveUnlockSecret(password, passwordSalt, derivationIterations)
+	storedKeySecret := unlockSecret
+	if storedKeyIterations > 0 {
+		storedKeySecret = deriveUnlockSecret(password, passwordSalt, storedKeyIterations)
+	}
+
+	storedKey := makeTestStoredKey(t, "wallet-one", storedKeySecret, testMnemonic)
 	storedRaw, err := json.Marshal(storedKey)
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +287,9 @@ func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
 		Data: base64.StdEncoding.EncodeToString(gcm.Seal(nil, vaultIV, vaultPlaintext, nil)),
 		IV:   base64.StdEncoding.EncodeToString(vaultIV), Salt: base64.StdEncoding.EncodeToString(vaultSalt),
 	})
-	passwordRaw := mustMarshal(t, passwordKDFJSON{Salt: "0x" + hex.EncodeToString(passwordSalt)})
+	passwordRaw := mustMarshal(t, passwordKDFJSON{
+		Salt: "0x" + hex.EncodeToString(passwordSalt), Iterations: iterations,
+	})
 	quotedVault := mustMarshal(t, string(vaultRaw))
 	quotedPassword := mustMarshal(t, string(passwordRaw))
 
@@ -343,4 +373,74 @@ func mustMarshal(t *testing.T, value any) json.RawMessage {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// Trust Wallet records its own PBKDF2 iteration count and has raised it beyond
+// the 20000 that 2.91.2 implied. Recovery must follow the record, not the
+// historical default, and Inspect must report what the record actually says.
+func TestPasswordIterationsFollowTheRecord(t *testing.T) {
+	const recorded = 210000
+
+	legacy, err := Parse(makeTestEnvelope(t, "trust-password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.PasswordIterations != defaultPasswordIterations {
+		t.Errorf("omitted iterations = %d, want %d", legacy.PasswordIterations, defaultPasswordIterations)
+	}
+
+	raw := makeTestEnvelopeWithIterations(t, "trust-password", recorded)
+	parsed, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.PasswordIterations != recorded {
+		t.Fatalf("recorded iterations = %d, want %d", parsed.PasswordIterations, recorded)
+	}
+	if got := Inspect(parsed).Password.Iterations; got != recorded {
+		t.Errorf("Inspect reported %d iterations, want %d from the record", got, recorded)
+	}
+	if _, err := Decrypt(parsed, "trust-password"); err != nil {
+		t.Errorf("decrypt with recorded iterations: %v", err)
+	}
+	if _, err := Decrypt(parsed, "wrong-password"); !errors.Is(err, ErrPasswordMismatch) {
+		t.Errorf("wrong password error = %v, want ErrPasswordMismatch", err)
+	}
+}
+
+func TestParseRejectsOutOfRangePasswordIterations(t *testing.T) {
+	for _, iterations := range []int{-1, maxPasswordIterations + 1} {
+		if _, err := Parse(makeTestEnvelopeWithIterations(t, "trust-password", iterations)); err == nil {
+			t.Errorf("iterations=%d was accepted", iterations)
+		}
+	}
+}
+
+// Trust Wallet raised the Vault PBKDF2 count to 210000 but Wallet Core still
+// encrypts StoredKeys under the 20000-iteration secret, so a single profile
+// carries both. Recovery must fall back rather than report a wrong password.
+func TestStoredKeyFallsBackToLegacyIterationSecret(t *testing.T) {
+	const recorded = 25000
+
+	raw := buildTestEnvelopeSplit(t, "trust-password", recorded, defaultPasswordIterations)
+	parsed, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.PasswordIterations != recorded {
+		t.Fatalf("PasswordIterations = %d, want %d", parsed.PasswordIterations, recorded)
+	}
+
+	state, err := Decrypt(parsed, "trust-password")
+	if err != nil {
+		t.Fatalf("split-iteration profile did not decrypt: %v", err)
+	}
+	if len(state.StoredKeys) != 1 {
+		t.Fatalf("decrypted %d StoredKeys, want 1", len(state.StoredKeys))
+	}
+
+	// The fallback must not turn a genuinely wrong password into a match.
+	if _, err := Decrypt(parsed, "wrong-password"); !errors.Is(err, ErrPasswordMismatch) {
+		t.Errorf("wrong password error = %v, want ErrPasswordMismatch", err)
+	}
 }

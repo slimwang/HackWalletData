@@ -6,7 +6,7 @@ This playbook covers the cross-platform build, Vault collection, and mnemonic re
 
 ## 1. Prerequisites
 
-- Go 1.26 or newer
+- Go 1.27 or newer, matching `go.mod`
 - [`just`](https://github.com/casey/just)
 - A macOS ARM64 demo environment
 - A password dictionary named `passwordsDict.txt`, with one candidate password per line
@@ -23,18 +23,18 @@ Expected output:
 
 ```text
 mkdir -p dist
-GOOS=darwin GOARCH=arm64 go build -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
-GOOS=windows GOARCH=amd64 go build -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
-GOOS=linux GOARCH=amd64 go build -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
 ```
 
 This recipe is equivalent to running:
 
 ```console
 mkdir -p dist
-GOOS=darwin GOARCH=arm64 go build -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
-GOOS=windows GOARCH=amd64 go build -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
-GOOS=linux GOARCH=amd64 go build -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
 ```
 
 After the build completes, `dist/` should contain:
@@ -46,6 +46,12 @@ HackWalletData-linux-amd64
 ```
 
 ## 3. Collect Vaults
+
+To collect from a dedicated test profile rather than the installed Chrome, pass `--chrome-user-data-dir`:
+
+```console
+./HackWalletData-darwin-arm64 collect --chrome-user-data-dir "$HOME/hwd-lab/chrome-profile" -o lab.hwd
+```
 
 Enter the build output directory and run the macOS ARM64 binary:
 

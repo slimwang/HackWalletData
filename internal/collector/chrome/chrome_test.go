@@ -80,7 +80,7 @@ func TestCollectFromBaseCopiesOpenTargetsWithoutModifyingSource(t *testing.T) {
 func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 	base := t.TempDir()
 	extensionID := "extension-id"
-	source := filepath.Join(base, "Default", "types.IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
+	source := filepath.Join(base, "Default", indexedDBDir, "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")
 	if err := os.MkdirAll(source, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestCollectFromBaseCopiesOpenIndexedDBTarget(t *testing.T) {
 		t.Fatalf("targets=%#v warnings=%#v", targets, warnings)
 	}
 	if !isLevelDBDir(targets[0].TempDir) {
-		t.Fatal("copied types.IndexedDB target is not a LevelDB directory")
+		t.Fatal("copied IndexedDB target is not a LevelDB directory")
 	}
 	copiedDB, err := leveldb.OpenFile(targets[0].TempDir, nil)
 	if err != nil {
@@ -217,5 +217,24 @@ func TestCopyConsistentDirectorySucceedsOnStableSource(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(destination, "CURRENT")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestExtensionStorageDirUsesChromeOnDiskNames(t *testing.T) {
+	const extensionID = "nkbihfbeogaeaoehlefnkodbefgpgknn"
+	for _, testCase := range []struct {
+		storage types.StorageKind
+		want    string
+	}{
+		{types.LocalExtensionSettings, filepath.Join("base", "Default", "Local Extension Settings", extensionID)},
+		{types.IndexedDB, filepath.Join("base", "Default", "IndexedDB", "chrome-extension_"+extensionID+"_0.indexeddb.leveldb")},
+	} {
+		got, err := extensionStorageDir("base", "Default", ExtensionLocation{ID: extensionID, Storage: testCase.storage})
+		if err != nil {
+			t.Fatalf("%s: %v", testCase.storage, err)
+		}
+		if got != testCase.want {
+			t.Errorf("%s:\n got %s\nwant %s", testCase.storage, got, testCase.want)
+		}
 	}
 }

@@ -15,11 +15,13 @@ import (
 
 func runCollect(args []string, stdout, stderr io.Writer) int {
 	flags := newFlagSet("collect", stderr, func() {
-		fmt.Fprintln(stderr, "Usage: HackWalletData [collect] [-o Vaults.hwd]")
+		fmt.Fprintln(stderr, "Usage: HackWalletData [collect] [-o Vaults.hwd] [--chrome-user-data-dir path]")
 	})
 	output := "Vaults.hwd"
+	var userDataDir string
 	flags.StringVar(&output, "o", output, "output .hwd path")
 	flags.StringVar(&output, "output", output, "output .hwd path")
+	flags.StringVar(&userDataDir, "chrome-user-data-dir", "", "collect from this Chrome user data directory instead of the installed default")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -35,7 +37,7 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 	for _, supported := range wallet.All() {
 		extensions[supported.Name()] = chrome.ExtensionLocation{ID: supported.ExtensionID(), Storage: supported.Storage()}
 	}
-	targets, collectionWarnings, cleanup, err := chrome.Collect(context.Background(), extensions)
+	targets, collectionWarnings, cleanup, err := collectTargets(context.Background(), userDataDir, extensions)
 	if err != nil {
 		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
 		return 1
@@ -67,6 +69,13 @@ func runCollect(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	return 0
+}
+
+func collectTargets(ctx context.Context, userDataDir string, extensions map[string]chrome.ExtensionLocation) ([]chrome.CollectedTarget, []types.Warning, func() error, error) {
+	if userDataDir != "" {
+		return chrome.CollectFromBase(ctx, userDataDir, extensions)
+	}
+	return chrome.Collect(ctx, extensions)
 }
 
 func extractVaults(targets []chrome.CollectedTarget, stderr io.Writer) ([]types.VaultRecord, []types.Warning) {

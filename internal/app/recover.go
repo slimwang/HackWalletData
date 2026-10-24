@@ -79,6 +79,13 @@ func reportRecoveryFailures(failures []recovery.Failure, stderr io.Writer) {
 			continue
 		}
 		fmt.Fprintf(stderr, "[WARN] %s/%s was not recovered: %v\n", failure.Record.Wallet, failure.Record.ID, failure.Err)
+		if errors.Is(failure.Err, recovery.ErrNoCandidateMatched) {
+			// A wallet that changes a key-derivation parameter rejects every
+			// candidate exactly as a wrong password does, so say so rather than
+			// let the operator conclude the password list is wrong.
+			fmt.Fprintf(stderr, "        no candidate decrypted it; either the password is absent from the list, "+
+				"or %s changed a key-derivation parameter this build does not follow\n", failure.Record.Wallet)
+		}
 	}
 }
 

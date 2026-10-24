@@ -24,7 +24,12 @@ Running the binary without a command is equivalent to `collect`:
 HackWalletData
 HackWalletData collect
 HackWalletData collect -o case.hwd
+HackWalletData collect --chrome-user-data-dir /path/to/profile -o case.hwd
 ```
+
+`--chrome-user-data-dir` reads a specific Chrome user data directory instead of
+the installed default, which is how a controlled test profile is collected
+without touching a daily browser profile.
 
 The default output is `Vaults.hwd`. Collection scans every Chrome profile for every currently supported wallet extension, copies each matching LevelDB directory into an isolated temporary directory, extracts current logical Vault records, writes the bundle, and removes the temporary directory. Chrome may remain open during collection. The collector never opens the source LevelDB for writing, and it rejects a target copy if the source file set, size, or modification time changes while that target is being copied.
 
@@ -115,13 +120,35 @@ The Binance keyring-Vault format, browser-passworder encryption flow, HD-keyring
 The Trust Wallet password path, Wallet Core StoredKey format, and Windows Hello/WebAuthn boundary are documented in [docs/TRUST_WALLET_TECHNICAL_ANALYSIS.md](docs/TRUST_WALLET_TECHNICAL_ANALYSIS.md).
 The Coinbase IndexedDB record shape, V8 serialization boundary, per-secret PBKDF2/AES-GCM recovery, and security implications are documented in [docs/COINBASE_TECHNICAL_ANALYSIS.md](docs/COINBASE_TECHNICAL_ANALYSIS.md).
 
+## Wallet versions and parameter drift
+
+Recovery reproduces a wallet's own unlock path, so a wallet that changes a
+key-derivation parameter changes what recovery must do. Where the parameter is
+recorded alongside the Vault, HackWalletData reads it: MetaMask, OKX, Binance,
+and Trust are all driven by the stored value. Phantom does not record its scrypt
+cost parameters and Coinbase does not record its iteration count, so for those
+two the values are read from the distributed extension instead. `inspect`
+reports which case applies, and never presents an assumed value as an observed
+one.
+
+A parameter this build does not follow rejects every password candidate exactly
+as a wrong password does. `recover` says so when candidates are exhausted rather
+than letting the result be read as a wrong password list. Trust Wallet has
+already done this once, raising its Vault count from 20000 to 210000 while
+leaving the Wallet Core StoredKey at 20000, so a single profile now carries
+both.
+
+Validation evidence is therefore tied to the wallet versions it was gathered
+against; see [docs/CFP_TEST_MATRIX.md](docs/CFP_TEST_MATRIX.md).
+
 ## v0.1 limitations
 
 - Google Chrome only; no Firefox or other Chromium browsers.
 - MetaMask, OKX Wallet, Phantom, Binance Wallet, Trust Wallet password mode, and Coinbase Wallet are implemented; all six complete the full recovery path.
-- Trust Wallet password-mode collection and recovery are validated on Windows AMD64, macOS ARM64, and Linux AMD64.
-- Coinbase Wallet IndexedDB collection and recovery are validated on Windows AMD64, macOS ARM64, and Linux AMD64, including all six cross-platform bundle directions.
-- A Windows Hello-enabled Trust Wallet Profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone.
+- Trust Wallet password-mode collection and recovery were validated on Windows AMD64, macOS ARM64, and Linux AMD64 against extension 2.91.2, and re-validated on macOS ARM64 against the 2026 extension after its key derivation changed. The other two platforms have not been re-validated against that version.
+- Coinbase Wallet IndexedDB collection and recovery were validated on Windows AMD64, macOS ARM64, and Linux AMD64 against extension 3.141.1, including all six cross-platform bundle directions.
+- A Windows Hello-enabled Trust Wallet Profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone. This was established against extension 2.91.2 and has not been re-checked since Trust changed its key derivation.
+- A Trust Wallet Profile whose wallet was deleted and re-imported leaves the Vault naming a wallet list that was never written. Recovery falls back to the StoredKeys that are present.
 - Current logical LevelDB records only; overwritten-record recovery is out of scope.
 - No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct Vault JSON input.
 - Legacy MetaMask Vault formats are best-effort and do not block the CFP demo.
