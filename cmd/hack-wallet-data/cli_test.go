@@ -129,7 +129,7 @@ func TestRestoreResultFileIsOwnerOnly(t *testing.T) {
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
 	info, err := os.Stat(filepath.Join(dir, "mnemonic.json"))
 	require.NoError(t, err)
-	assert.Equal(t, fs.FileMode(0o600), info.Mode().Perm())
+	assertOwnerOnly(t, info)
 }
 
 func writeTestBundle(t *testing.T, password string, iterations int) string {
