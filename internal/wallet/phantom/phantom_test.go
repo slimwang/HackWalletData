@@ -2,211 +2,177 @@ package phantom
 
 import (
 	"encoding/json"
-	"errors"
 	"math/big"
-	"os"
-	"path/filepath"
-	"reflect"
+	"strconv"
 	"testing"
 
-	"github.com/syndtr/goleveldb/leveldb"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/tyler-smith/go-bip39"
 	"golang.org/x/crypto/nacl/secretbox"
 	"golang.org/x/crypto/scrypt"
+
+	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
 )
 
-const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-
-func TestParseDecryptRecover(t *testing.T) {
-	raw := makeTestEnvelope(t, "correct password", "seed-one", 1)
-	parsed, err := Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inspection := Inspect(parsed)
-	if inspection.Layers != 2 || inspection.MasterKey.ScryptN != 4096 || inspection.MasterKey.Cipher != "xsalsa20-poly1305" {
-		t.Fatalf("unexpected inspection: %+v", inspection)
-	}
-	decrypted, err := Decrypt(parsed, "correct password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mnemonics, err := Recover(decrypted)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(mnemonics, []string{testMnemonic}) {
-		t.Fatalf("unexpected mnemonics: %#v", mnemonics)
-	}
+func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
+	t.Helper()
+	v, err := parse(raw)
+	require.NoError(t, err)
+	return v
 }
 
-func TestDecryptRejectsWrongPassword(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "correct", "seed-one", 2))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decrypt(parsed, "wrong"); !errors.Is(err, ErrPasswordMismatch) {
-		t.Fatalf("expected ErrPasswordMismatch, got %v", err)
-	}
+func TestUnlockAndInspect(t *testing.T) {
+	v := parseTestVault(t, makeTestEnvelope(t, "correct password", "seed-one", 1))
+
+	got, err := v.Unlock("correct password")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	details, ok := v.Inspect().(inspection)
+	require.True(t, ok)
+	assert.Equal(t, "seed-one", details.SeedIdentifier)
+	assert.Equal(t, 2, details.Layers)
+	assert.Equal(t, boxInspection{
+		KDF: "scrypt", ScryptParamsSource: assumedSource, ScryptN: 4096, ScryptR: 8, ScryptP: 1, DerivedKeyBytes: 32,
+		Cipher: "xsalsa20-poly1305", NonceBytes: 24, EncryptedBytes: 32 + secretbox.Overhead,
+		MetadataIterations: 10000, MetadataDigest: "sha256",
+	}, details.MasterKey)
 }
 
-func TestSeedAuthenticationFailureIsNotPasswordMismatch(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "correct", "seed-one", 3))
-	if err != nil {
-		t.Fatal(err)
-	}
-	last := len(parsed.Seed.Encrypted) - 1
-	if parsed.Seed.Encrypted[last] == '1' {
-		parsed.Seed.Encrypted = parsed.Seed.Encrypted[:last] + "2"
-	} else {
-		parsed.Seed.Encrypted = parsed.Seed.Encrypted[:last] + "1"
-	}
-	if _, err := Decrypt(parsed, "correct"); err == nil || errors.Is(err, ErrPasswordMismatch) {
-		t.Fatalf("expected a non-password seed authentication error, got %v", err)
-	}
+func TestUnlockRejectsAWrongPassword(t *testing.T) {
+	_, err := parseTestVault(t, makeTestEnvelope(t, "correct", "seed-one", 2)).Unlock("wrong")
+
+	require.ErrorIs(t, err, vault.ErrCandidateRejected)
 }
 
-func TestRecoverSupportsEntropyArray(t *testing.T) {
-	entropy, err := bip39.EntropyFromMnemonic(testMnemonic)
-	if err != nil {
-		t.Fatal(err)
-	}
-	values := make([]int, len(entropy))
+// The password only opens the master key; a seed that then fails to authenticate is corrupt, not a wrong guess.
+func TestUnlockReportsACorruptSeedAsAnError(t *testing.T) {
+	v := parseTestVault(t, makeTestEnvelope(t, "correct", "seed-one", 3))
+	v.seed.ciphertext[len(v.seed.ciphertext)-1] ^= 1
+
+	_, err := v.Unlock("correct")
+
+	require.ErrorIs(t, err, errUnauthenticated)
+	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
+func TestRecoverSeed(t *testing.T) {
+	entropy, err := bip39.EntropyFromMnemonic(wallettest.Mnemonic)
+	require.NoError(t, err)
+	byteArray := make([]int, len(entropy))
 	for i, value := range entropy {
-		values[i] = int(value)
+		byteArray[i] = int(value)
 	}
-	plaintext := mustMarshal(t, map[string]any{"version": 1, "identifier": "seed-one", "entropy": values})
-	mnemonics, err := Recover(DecryptedSeed{SeedIdentifier: "seed-one", Plaintext: plaintext})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(mnemonics) != 1 || mnemonics[0] != testMnemonic {
-		t.Fatalf("unexpected mnemonics: %#v", mnemonics)
-	}
-}
-
-func TestRecoverRejectsIncompleteEntropyObject(t *testing.T) {
-	plaintext := []byte(`{"version":1,"identifier":"seed-one","entropy":{"0":1,"2":3}}`)
-	if _, err := Recover(DecryptedSeed{SeedIdentifier: "seed-one", Plaintext: plaintext}); err == nil {
-		t.Fatal("expected incomplete entropy to fail")
-	}
-}
-
-func TestRecoverRejectsMismatchedSeedIdentifier(t *testing.T) {
-	entropy, err := bip39.EntropyFromMnemonic(testMnemonic)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entropyObject := make(map[string]byte, len(entropy))
-	for i, value := range entropy {
-		entropyObject[big.NewInt(int64(i)).String()] = value
-	}
-	plaintext := mustMarshal(t, map[string]any{"version": 1, "identifier": "inside", "entropy": entropyObject})
-	if _, err := Recover(DecryptedSeed{SeedIdentifier: "storage-key", Plaintext: plaintext}); err == nil {
-		t.Fatal("expected mismatched seed identifier to fail")
+	v := parsedVault{seedIdentifier: "seed-one"}
+	for _, testCase := range []struct {
+		name, plaintext string
+		wantErr         bool
+	}{
+		{name: "entropy object", plaintext: string(seedPlaintext(t, "seed-one", entropyObject(entropy)))},
+		{name: "entropy array", plaintext: string(wallettest.JSON(t, map[string]any{"version": 1, "identifier": "seed-one", "entropy": byteArray}))},
+		{name: "incomplete object", plaintext: `{"version":1,"identifier":"seed-one","entropy":{"0":1,"2":3}}`, wantErr: true},
+		{name: "byte out of range", plaintext: `{"version":1,"identifier":"seed-one","entropy":[256]}`, wantErr: true},
+		{name: "no entropy", plaintext: `{"version":1,"identifier":"seed-one","entropy":"AAAA"}`, wantErr: true},
+		{name: "other seed", plaintext: string(seedPlaintext(t, "inside", entropyObject(entropy))), wantErr: true},
+		{name: "other version", plaintext: `{"version":2,"identifier":"seed-one","entropy":[]}`, wantErr: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			got, err := v.recoverSeed([]byte(testCase.plaintext))
+			if testCase.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []string{wallettest.Mnemonic}, got)
+		})
 	}
 }
 
-func TestExtractorEmitsOneRecordPerSeedWithoutModifyingLevelDB(t *testing.T) {
-	dir := t.TempDir()
-	db, err := leveldb.OpenFile(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestExtractReturnsOneVaultPerSeed(t *testing.T) {
 	first := decodeTestEnvelope(t, makeTestEnvelope(t, "password", "seed-one", 4))
 	second := decodeTestEnvelope(t, makeTestEnvelope(t, "password", "seed-two", 5))
-	if err := db.Put([]byte(EncryptionKeyName), first.EncryptionKey, nil); err != nil {
-		t.Fatal(err)
+	db := wallettest.OpenDB(t, map[string][]byte{
+		encryptionKeyName:             first.EncryptionKey,
+		first.SeedStorageKey:          first.Seed,
+		second.SeedStorageKey:         second.Seed,
+		seedKeyPrefix + "unsupported": []byte(`{"version":2}`),
+		"unrelated":                   []byte(`{}`),
+	}, nil)
+
+	vaults, skipped, err := Wallet{}.Extract(db)
+
+	require.NoError(t, err)
+	require.Len(t, vaults, 2)
+	for i, want := range []string{"seed-one", "seed-two"} {
+		assert.Equal(t, want, parseTestVault(t, vaults[i]).seedIdentifier)
 	}
-	if err := db.Put([]byte(first.SeedStorageKey), first.Seed, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Put([]byte(second.SeedStorageKey), second.Seed, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Put([]byte(SeedStorageKeyPrefix+"unsupported"), []byte(`{"version":2}`), nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	before := directoryBytes(t, dir)
-	records, warnings, err := Extract(dir, "chrome", "Default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(warnings) != 1 || len(records) != 2 {
-		t.Fatalf("records=%#v warnings=%#v", records, warnings)
-	}
-	for _, record := range records {
-		if record.Wallet != Name {
-			t.Fatalf("unexpected wallet: %s", record.Wallet)
-		}
-		if _, err := Parse(record.RawVault); err != nil {
-			t.Fatal(err)
-		}
-	}
-	after := directoryBytes(t, dir)
-	if !reflect.DeepEqual(before, after) {
-		t.Fatal("read-only extraction modified LevelDB files")
-	}
+	require.Len(t, skipped, 1, "a seed this build cannot parse is skipped, not fatal")
+	assert.ErrorContains(t, skipped[0], seedKeyPrefix+"unsupported")
+}
+
+// Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
+func TestExtractReportsStorageWithoutVault(t *testing.T) {
+	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+
+	require.ErrorIs(t, err, vault.ErrNone)
+}
+
+func TestWalletIdentity(t *testing.T) {
+	assert.Equal(t, Name, Wallet{}.Name())
+	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
+	assert.Equal(t, Format, Wallet{}.Format())
+	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
 }
 
 func TestBase58LeadingZeroes(t *testing.T) {
 	want := []byte{0, 0, 1, 2, 3, 255}
 	got, err := decodeBase58(encodeBase58(want))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("decoded %v, want %v", got, want)
-	}
-	if _, err := decodeBase58("0OIl"); err == nil {
-		t.Fatal("expected invalid base58 characters to fail")
-	}
+	require.NoError(t, err)
+	assert.Equalf(t, want, got, "decoded %v, want %v", got, want)
+	_, err = decodeBase58("0OIl")
+	require.Error(t, err, "expected invalid base58 characters to fail")
 }
 
+// entropyObject is entropy as JSON.stringify writes a Uint8Array: an object keyed by decimal index.
+func entropyObject(entropy []byte) map[string]byte {
+	indexed := make(map[string]byte, len(entropy))
+	for i, value := range entropy {
+		indexed[strconv.Itoa(i)] = value
+	}
+	return indexed
+}
+
+func seedPlaintext(t *testing.T, identifier string, entropy any) []byte {
+	t.Helper()
+	return wallettest.JSON(t, map[string]any{"version": 1, "identifier": identifier, "name": "Test", "entropy": entropy})
+}
+
+// makeTestEnvelope seals a made-up master key under password and the test mnemonic's seed under that key.
 func makeTestEnvelope(t *testing.T, password, seedIdentifier string, discriminator byte) json.RawMessage {
 	t.Helper()
 	masterKey := make([]byte, 32)
 	for i := range masterKey {
 		masterKey[i] = byte(i + 1)
 	}
-	keyText := sealTest(t, masterKey, []byte(password), discriminator)
-	keyJSON := mustMarshal(t, encryptionKeyRecord{Version: 1, EncryptedKey: keyText})
-	entropy, err := bip39.EntropyFromMnemonic(testMnemonic)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Use decimal object keys exactly as JSON.stringify(Uint8Array) emits them.
-	entropyObject := make(map[string]byte, len(entropy))
-	for i, value := range entropy {
-		entropyObject[big.NewInt(int64(i)).String()] = value
-	}
-	seedPlaintext := mustMarshal(t, map[string]any{
-		"version": 1, "identifier": seedIdentifier, "name": "Test", "entropy": entropyObject,
+	entropy, err := bip39.EntropyFromMnemonic(wallettest.Mnemonic)
+	require.NoError(t, err)
+	return wallettest.JSON(t, envelope{
+		EncryptionKeyStorageKey: encryptionKeyName,
+		EncryptionKey:           wallettest.JSON(t, map[string]any{"version": 1, "encryptedKey": sealTest(t, masterKey, []byte(password), discriminator)}),
+		SeedStorageKey:          seedKeyPrefix + seedIdentifier,
+		Seed: wallettest.JSON(t, map[string]any{
+			"version": 1, "content": sealTest(t, seedPlaintext(t, seedIdentifier, entropyObject(entropy)), masterKey, discriminator+40),
+		}),
 	})
-	seedText := sealTest(t, seedPlaintext, masterKey, discriminator+40)
-	seedJSON := mustMarshal(t, seedRecord{Version: 1, Content: seedText})
-	raw, err := json.Marshal(rawVaultEnvelope{
-		EncryptionKeyStorageKey: EncryptionKeyName,
-		EncryptionKey:           keyJSON,
-		SeedStorageKey:          SeedStorageKeyPrefix + seedIdentifier,
-		Seed:                    seedJSON,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
 }
 
-func decodeTestEnvelope(t *testing.T, raw json.RawMessage) rawVaultEnvelope {
+func decodeTestEnvelope(t *testing.T, raw json.RawMessage) envelope {
 	t.Helper()
-	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		t.Fatal(err)
-	}
-	return envelope
+	var stored envelope
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	return stored
 }
 
 func sealTest(t *testing.T, plaintext, password []byte, discriminator byte) encryptedText {
@@ -220,9 +186,7 @@ func sealTest(t *testing.T, plaintext, password []byte, discriminator byte) encr
 		nonceBytes[i] = byte(i) + discriminator + 17
 	}
 	derivedKey, err := scrypt.Key(password, salt, scryptN, scryptR, scryptP, derivedKeyBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var key [32]byte
 	copy(key[:], derivedKey)
 	var nonce [24]byte
@@ -254,33 +218,4 @@ func encodeBase58(value []byte) string {
 		encoded[left], encoded[right] = encoded[right], encoded[left]
 	}
 	return string(encoded)
-}
-
-func directoryBytes(t *testing.T, dir string) map[string][]byte {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := make(map[string][]byte)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		result[entry.Name()] = data
-	}
-	return result
-}
-
-func mustMarshal(t *testing.T, value any) json.RawMessage {
-	t.Helper()
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
 }

@@ -1,239 +1,168 @@
 package okx
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
+	"crypto/pbkdf2"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"hash"
-	"os"
-	"path/filepath"
-	"reflect"
 	"testing"
 
-	"github.com/syndtr/goleveldb/leveldb"
-	"golang.org/x/crypto/pbkdf2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
 )
 
-const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+// testDevice is a made-up machine; no real one reports this CPU.
+var testDevice = DeviceContext{PlatformOS: "mac", ExtensionID: ExtensionID, CPUModel: "Test CPU"}
 
-var testDeviceContext = DeviceContext{
-	PlatformOS:  "mac",
-	ExtensionID: ExtensionID,
-	CPUModel:    "Test CPU",
-}
+const testIterations = 1200
 
-func TestParseDecryptRecoverDeviceBoundVault(t *testing.T) {
-	raw := makeTestEnvelope(t, "correct horse", "SHA-256", true, []bool{true, true, true})
-	parsed, err := Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inspection := Inspect(parsed)
-	if inspection.KDF != "pbkdf2-sha256" || !inspection.DeviceBound || len(inspection.DeviceFactors) != 3 {
-		t.Fatalf("unexpected inspection: %+v", inspection)
-	}
-	state, err := Decrypt(parsed, "correct horse")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mnemonics, err := Recover(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(mnemonics, []string{testMnemonic}) {
-		t.Fatalf("unexpected mnemonics: %#v", mnemonics)
-	}
-}
-
-func TestDecryptSupportsSHA512WithoutDeviceBinding(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "password", "SHA-512", false, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decrypt(parsed, "password"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestDecryptRejectsWrongPassword(t *testing.T) {
-	parsed, err := Parse(makeTestEnvelope(t, "correct", "SHA-256", true, []bool{true, true, true}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decrypt(parsed, "wrong"); !errors.Is(err, ErrPasswordMismatch) {
-		t.Fatalf("expected ErrPasswordMismatch, got %v", err)
-	}
-}
-
-func TestParserRejectsMissingRequiredDeviceFactor(t *testing.T) {
-	raw := makeTestEnvelope(t, "password", "SHA-256", true, []bool{true, true, true})
-	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		t.Fatal(err)
-	}
-	envelope.DeviceContext.CPUModel = ""
-	raw = mustMarshal(t, envelope)
-	parsed, err := Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decrypt(parsed, "password"); err == nil {
-		t.Fatal("expected missing CPU device factor to fail")
-	}
-}
-
-func TestEmptyDeviceFactorDoesNotAppendSHA256OfEmptyString(t *testing.T) {
-	for _, parsed := range []ParsedVault{
-		{RandomPasswordVersion: 0, SuccessfulList: []bool{true}},
-		{RandomPasswordVersion: 1, SuccessfulList: []bool{false, false, false}},
-	} {
-		password, err := randomPassword(parsed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if password != "" {
-			t.Fatalf("empty device input produced %q, want an empty suffix", password)
-		}
-	}
-}
-
-func TestExtractorUsesBackupAndDoesNotModifyLevelDB(t *testing.T) {
-	dir := t.TempDir()
-	db, err := leveldb.OpenFile(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := makeTestEnvelope(t, "password", "SHA-256", false, nil)
-	var envelope rawVaultEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Put([]byte("backupKeyring"), envelope.KeyringController, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	before := directoryBytes(t, dir)
-	records, warnings, err := Extract(dir, "chrome", "Default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(warnings) != 0 || len(records) != 1 || records[0].Wallet != Name {
-		t.Fatalf("records=%#v warnings=%#v", records, warnings)
-	}
-	parsed, err := Parse(records[0].RawVault)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if parsed.EnableRandom {
-		t.Fatal("expected device binding to be disabled")
-	}
-	after := directoryBytes(t, dir)
-	if !reflect.DeepEqual(before, after) {
-		t.Fatal("read-only extraction modified LevelDB files")
-	}
-}
-
-func makeTestEnvelope(t *testing.T, password, hashName string, enableRandom bool, successful []bool) json.RawMessage {
+// makeTestController encrypts a one-keyring vault as OKX does: device-bound when used names factors in use.
+func makeTestController(t *testing.T, password, hashName string, used []bool) json.RawMessage {
 	t.Helper()
-	plaintext, err := json.Marshal([]map[string]any{{
-		"type": "HD Key Tree",
-		"data": map[string]any{"mnemonic": testMnemonic},
-	}})
-	if err != nil {
-		t.Fatal(err)
+	factors := deviceFactors{Version: 1, Successful: used}
+	if used != nil {
+		suffix, err := devicePassword(factors, testDevice)
+		require.NoError(t, err)
+		password += suffix
 	}
-	params := randomPasswordParams{Version: 1, SuccessfulList: successful}
-	parsed := ParsedVault{
-		EnableRandom: enableRandom, RandomPasswordVersion: params.Version,
-		SuccessfulList: successful, DeviceContext: testDeviceContext,
-	}
-	if enableRandom {
-		devicePassword, err := randomPassword(parsed)
-		if err != nil {
-			t.Fatal(err)
-		}
-		password += devicePassword
-	}
-	salt := []byte("0123456789abcdef0123456789abcdef")
-	iv := []byte("0123456789abcdef")
-	iterations := 12000
-	var hashFactory func() hash.Hash
-	if hashName == "SHA-512" {
-		hashFactory = sha512.New
-	} else {
-		hashFactory = sha256.New
-	}
-	key := pbkdf2.Key([]byte(password), salt, iterations, 32, hashFactory)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gcm, err := cipher.NewGCMWithNonceSize(block, len(iv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	vaultBytes, err := json.Marshal(map[string]any{
-		"data": base64.StdEncoding.EncodeToString(gcm.Seal(nil, iv, plaintext, nil)),
-		"iv":   base64.StdEncoding.EncodeToString(iv),
-		"salt": base64.StdEncoding.EncodeToString(salt),
+	newHash := map[string]func() hash.Hash{"SHA-256": sha256.New, "SHA-512": sha512.New}[hashName]
+	key, err := pbkdf2.Key(newHash, password, wallettest.Salt, testIterations, 32)
+	require.NoError(t, err)
+	plaintext := wallettest.Keyrings(t, "HD Key Tree", wallettest.Mnemonic)
+	vaultV2 := wallettest.JSON(t, map[string]any{
+		"data": base64.StdEncoding.EncodeToString(wallettest.SealGCM(t, key, wallettest.IV, plaintext)),
+		"iv":   base64.StdEncoding.EncodeToString(wallettest.IV),
+		"salt": base64.StdEncoding.EncodeToString(wallettest.Salt),
 		"keyMetadata": map[string]any{
 			"algorithm": "PBKDF2",
-			"params": map[string]any{
-				"hash": hashName, "iterations": iterations,
-				"randomPasswordParams": params,
-			},
+			"params":    map[string]any{"hash": hashName, "iterations": testIterations, "randomPasswordParams": factors},
 		},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	controller, err := json.Marshal(map[string]any{
-		"enableRandom": enableRandom,
-		"vaultV2":      string(vaultBytes),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(rawVaultEnvelope{
-		StorageKey: "KeyringController", KeyringController: controller, DeviceContext: testDeviceContext,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
+	return wallettest.JSON(t, map[string]any{"enableRandom": used != nil, "vaultV2": string(vaultV2)})
 }
 
-func directoryBytes(t *testing.T, dir string) map[string][]byte {
+func makeTestEnvelope(t *testing.T, controller json.RawMessage, device DeviceContext) json.RawMessage {
 	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := make(map[string][]byte)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		result[entry.Name()] = data
-	}
-	return result
+	return wallettest.JSON(t, envelope{StorageKey: "KeyringController", KeyringController: controller, DeviceContext: device})
 }
 
-func mustMarshal(t *testing.T, value any) json.RawMessage {
+func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
+	v, err := parse(raw)
+	require.NoError(t, err)
+	return v
+}
+
+func TestUnlockADeviceBoundVault(t *testing.T) {
+	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct horse", "SHA-256", []bool{true, true, true}), testDevice))
+
+	got, err := v.Unlock("correct horse")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	assert.Equal(t, inspection{
+		KDF: "pbkdf2-sha256", Iterations: testIterations, Cipher: "aes-256-gcm",
+		IVBytes: len(wallettest.IV), DataBytes: len(v.cipher.Data), DeviceBound: true,
+		DeviceFactorVersion: 1, DeviceFactors: []string{"platform_os", "extension_id", "cpu_model"},
+	}, v.Inspect())
+}
+
+func TestUnlockASHA512VaultWithoutDeviceBinding(t *testing.T) {
+	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-512", nil), DeviceContext{}))
+
+	got, err := v.Unlock("password")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	details, ok := v.Inspect().(inspection)
+	require.True(t, ok)
+	assert.Equal(t, "pbkdf2-sha512", details.KDF)
+	assert.False(t, details.DeviceBound)
+	assert.Empty(t, details.DeviceFactors)
+}
+
+func TestUnlockRejectsAWrongPassword(t *testing.T) {
+	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct", "SHA-256", []bool{true, true, true}), testDevice))
+
+	_, err := v.Unlock("wrong")
+
+	require.ErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
+// A device fact the vault needs but the bundle lacks makes every password fail, so it is an error, not a rejection.
+func TestUnlockFailsWithoutARequiredDeviceFactor(t *testing.T) {
+	device := testDevice
+	device.CPUModel = ""
+	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-256", []bool{true, true, true}), device))
+
+	_, err := v.Unlock("password")
+
+	require.ErrorContains(t, err, "cpu_model is unavailable")
+	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
+func TestDevicePasswordIsEmptyWithoutAFactorInUse(t *testing.T) {
+	for _, factors := range []deviceFactors{
+		{Version: 0, Successful: []bool{true}},
+		{Version: 1, Successful: []bool{false, false, false}},
+	} {
+		suffix, err := devicePassword(factors, testDevice)
+		require.NoError(t, err)
+		assert.Emptyf(t, suffix, "%+v must not append the SHA-256 of an empty string", factors)
 	}
-	return data
+}
+
+func TestParseRejectsUnsupportedKeyMetadata(t *testing.T) {
+	controller := wallettest.JSON(t, map[string]any{
+		"vaultV2": `{"data":"AAAAAAAAAAAAAAAAAAAAAAAA","iv":"AAAA","salt":"AAAA","keyMetadata":{"algorithm":"PBKDF2","params":{"hash":"MD5","iterations":1}}}`,
+	})
+
+	_, err := parse(makeTestEnvelope(t, controller, DeviceContext{}))
+
+	require.ErrorContains(t, err, "unsupported PBKDF2 hash")
+}
+
+func TestExtractFallsBackToTheBackupKeyring(t *testing.T) {
+	controller := makeTestController(t, "password", "SHA-256", nil)
+	db := wallettest.OpenDB(t, map[string][]byte{
+		"KeyringController": []byte(`{"vaultV2":"not JSON"}`),
+		"backupKeyring":     controller,
+	}, nil)
+
+	vaults, skipped, err := Wallet{}.Extract(db)
+
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+	require.Len(t, vaults, 1)
+	var stored envelope
+	require.NoError(t, json.Unmarshal(vaults[0], &stored))
+	assert.Equal(t, "backupKeyring", stored.StorageKey)
+	assert.JSONEq(t, string(controller), string(stored.KeyringController))
+	assert.False(t, parseTestVault(t, vaults[0]).deviceBound)
+}
+
+// Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
+func TestExtractReportsStorageWithoutVault(t *testing.T) {
+	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+
+	require.ErrorIs(t, err, vault.ErrNone)
+}
+
+func TestExtractReportsAnUnrecognizedController(t *testing.T) {
+	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"KeyringController": []byte(`{"vaultV2":null}`)}, nil))
+
+	require.ErrorContains(t, err, "missing vaultV2")
+	require.NotErrorIs(t, err, vault.ErrNone)
+}
+
+func TestWalletIdentity(t *testing.T) {
+	assert.Equal(t, Name, Wallet{}.Name())
+	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
+	assert.Equal(t, Format, Wallet{}.Format())
+	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
 }

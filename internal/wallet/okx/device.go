@@ -90,21 +90,29 @@ func linuxCPUModel() string {
 	return fallback
 }
 
-func randomPassword(parsed ParsedVault) (string, error) {
-	values, err := deviceFactorValues(parsed.RandomPasswordVersion, parsed.DeviceContext)
+// deviceFactors is the vault's randomPasswordParams: which device facts, by position, went into its password.
+type deviceFactors struct {
+	Version    int    `json:"version"`
+	Successful []bool `json:"successfulList"`
+}
+
+// devicePassword is the suffix OKX appends to the password of a device-bound vault: the SHA-256 of the device
+// facts the vault marks as used, or "" when none is.
+func devicePassword(factors deviceFactors, device DeviceContext) (string, error) {
+	values, err := deviceFactorValues(factors.Version, device)
 	if err != nil {
 		return "", err
 	}
-	if len(parsed.SuccessfulList) > len(values) {
-		return "", fmt.Errorf("OKX device factor list is longer than supported version %d", parsed.RandomPasswordVersion)
+	if len(factors.Successful) > len(values) {
+		return "", fmt.Errorf("device factor list is longer than version %d supports", factors.Version)
 	}
 	var selected strings.Builder
-	for i, successful := range parsed.SuccessfulList {
-		if !successful {
+	for i, used := range factors.Successful {
+		if !used {
 			continue
 		}
-		if values[i] == "" && parsed.RandomPasswordVersion != 0 {
-			return "", fmt.Errorf("OKX device factor %s is unavailable", deviceFactorNames(parsed.RandomPasswordVersion)[i])
+		if values[i] == "" && factors.Version != 0 {
+			return "", fmt.Errorf("device factor %s is unavailable", deviceFactorNames(factors.Version)[i])
 		}
 		selected.WriteString(values[i])
 	}
@@ -122,6 +130,17 @@ func deviceFactorValues(version int, device DeviceContext) ([]string, error) {
 	case 1:
 		return []string{device.PlatformOS, device.ExtensionID, device.CPUModel}, nil
 	default:
-		return nil, fmt.Errorf("unsupported OKX device factor version %d", version)
+		return nil, fmt.Errorf("unsupported device factor version %d", version)
+	}
+}
+
+func deviceFactorNames(version int) []string {
+	switch version {
+	case 0:
+		return []string{"legacy_empty_value"}
+	case 1:
+		return []string{"platform_os", "extension_id", "cpu_model"}
+	default:
+		return nil
 	}
 }

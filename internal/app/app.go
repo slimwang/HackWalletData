@@ -1,67 +1,156 @@
+// Package app runs the pipeline: Validate, Discover, NewPlan, Execute, and Report; then Inspect and Restore offline.
 package app
 
 import (
-	"flag"
+	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"os"
-	"runtime"
+	"path/filepath"
 	"strings"
+
+	"github.com/slimwang/hackwalletdata/internal/browser"
+	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-type BuildInfo struct {
-	Version   string
-	Commit    string
-	BuildTime string
+// UsageError is a command-line misuse; the command layer maps it to exit code 2.
+type UsageError struct{ err error }
+
+func (e UsageError) Error() string { return e.err.Error() }
+func (e UsageError) Unwrap() error { return e.err }
+
+// Usagef builds a UsageError with a formatted message.
+func Usagef(format string, args ...any) UsageError {
+	return UsageError{fmt.Errorf(format, args...)}
 }
 
-var Build = BuildInfo{Version: "dev", Commit: "unknown", BuildTime: "unknown"}
+// PartialError marks a run that produced a valid result but also failed something; the command layer maps it
+// to exit code 3.
+type PartialError struct{ err error }
 
-func Run(args []string, stdin *os.File, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		return runCollect(nil, stdout, stderr)
+func (e PartialError) Error() string { return e.err.Error() }
+func (e PartialError) Unwrap() error { return e.err }
+
+// Partialf builds a PartialError with a formatted message.
+func Partialf(format string, args ...any) PartialError {
+	return PartialError{fmt.Errorf(format, args...)}
+}
+
+// Flags are the archive command's raw command-line values.
+type Flags struct {
+	Browser     string
+	ProfilePath string
+	Wallet      string
+	Output      string
+}
+
+type Options struct {
+	Browser     string // "all" or one Browser.Name
+	Wallets     []wallet.Wallet
+	ProfilePath string
+	Output      string
+}
+
+// Validate checks every flag before any browser profile is read, so a bad flag fails fast.
+func Validate(flags Flags) (Options, error) {
+	browserName, err := parseBrowser(flags.Browser)
+	if err != nil {
+		return Options{}, err
 	}
-	if args[0] == "-h" || args[0] == "--help" {
-		printRootUsage(stdout)
-		return 0
+	wallets, err := parseWallets(flags.Wallet)
+	if err != nil {
+		return Options{}, err
 	}
-	switch args[0] {
-	case "collect":
-		return runCollect(args[1:], stdout, stderr)
-	case "inspect":
-		return runInspect(args[1:], stdout, stderr)
-	case "recover":
-		return runRecover(args[1:], stdin, stdout, stderr)
-	case "version":
-		if len(args) != 1 {
-			fmt.Fprintln(stderr, "version accepts no arguments")
-			return 2
+	profilePath, err := checkProfilePath(browserName, flags.ProfilePath)
+	if err != nil {
+		return Options{}, err
+	}
+	if err := checkOutput(flags.Output); err != nil {
+		return Options{}, err
+	}
+	return Options{Browser: browserName, Wallets: wallets, ProfilePath: profilePath, Output: flags.Output}, nil
+}
+
+const allBrowsers = "all"
+
+// parseBrowser accepts all or one of this OS's browser names.
+func parseBrowser(value string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(value))
+	if name == "" || name == allBrowsers {
+		return allBrowsers, nil
+	}
+	for _, supportedBrowser := range browser.Supported() {
+		if supportedBrowser.Name == name {
+			return name, nil
 		}
-		fmt.Fprintf(stdout, "HackWalletData %s\ncommit: %s\nbuilt: %s\ngo: %s\nplatform: %s/%s\n",
-			Build.Version, Build.Commit, Build.BuildTime, runtime.Version(), runtime.GOOS, runtime.GOARCH)
-		return 0
-	default:
-		if strings.HasPrefix(args[0], "-") {
-			return runCollect(args, stdout, stderr)
-		}
-		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
-		printRootUsage(stderr)
-		return 2
 	}
+	return "", Usagef("unknown browser %q, available: %s|%s", value, allBrowsers, strings.Join(browser.Names(), "|"))
 }
 
-func newFlagSet(name string, stderr io.Writer, usage func()) *flag.FlagSet {
-	flags := flag.NewFlagSet(name, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	flags.Usage = usage
-	return flags
+// parseWallets keeps a repeated wallet once and in registry order, so the bundle never depends on how -w was typed.
+func parseWallets(value string) ([]wallet.Wallet, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.EqualFold(value, "all") {
+		return wallet.All(), nil
+	}
+	wanted := make(map[string]bool)
+	for name := range strings.SplitSeq(value, ",") {
+		name = strings.TrimSpace(strings.ToLower(name))
+		if name == "" {
+			continue
+		}
+		if _, ok := wallet.Lookup(name); !ok {
+			return nil, Usagef("unknown wallet %q, available: all|%s", name, wallet.Names())
+		}
+		wanted[name] = true
+	}
+	if len(wanted) == 0 {
+		return nil, Usagef("no wallets selected")
+	}
+	var wallets []wallet.Wallet
+	for _, supported := range wallet.All() {
+		if wanted[supported.Name()] {
+			wallets = append(wallets, supported)
+		}
+	}
+	return wallets, nil
 }
 
-func printRootUsage(output io.Writer) {
-	fmt.Fprintln(output, "Usage:")
-	fmt.Fprintln(output, "  HackWalletData [collect options]")
-	fmt.Fprintln(output, "  HackWalletData collect [options]")
-	fmt.Fprintln(output, "  HackWalletData inspect <Vaults.hwd>")
-	fmt.Fprintln(output, "  HackWalletData recover [options] <Vaults.hwd>")
-	fmt.Fprintln(output, "  HackWalletData version")
+// checkProfilePath keeps -p only when one browser is named; with -b all it would apply one path to every browser.
+func checkProfilePath(browserName, path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	if browserName == allBrowsers {
+		return "", Usagef("-p needs a single -b; collecting the operator's own profile is never implied")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("profile path: %w", err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("profile path %s: not a directory", path)
+	}
+	return path, nil
+}
+
+// checkOutput fails before collection rather than after it: the bundle is never overwritten.
+func checkOutput(path string) error {
+	if path == "" {
+		return Usagef("-o needs a bundle path")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("output file already exists: %s", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("output %s: %w", path, err)
+	}
+	dir := filepath.Dir(path)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("output dir: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("output dir %s: not a directory", dir)
+	}
+	return nil
 }

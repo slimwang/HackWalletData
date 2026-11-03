@@ -72,4 +72,4 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Cross build
-        run: go build -trimpath -o /dev/null ./cmd/HackWalletData
+        run: go build -trimpath -o /dev/null ./cmd/hack-wallet-data

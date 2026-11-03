@@ -1,172 +1,120 @@
 package binance
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"os"
-	"path/filepath"
-	"reflect"
 	"testing"
 
-	"github.com/syndtr/goleveldb/leveldb"
-	"golang.org/x/crypto/pbkdf2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/slimwang/hackwalletdata/internal/mnemonic"
+	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
 )
-
-const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-
-func TestParseDecryptRecover(t *testing.T) {
-	raw := makeTestVault(t, "correct password", 600000)
-	parsed, err := Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inspection := Inspect(parsed)
-	if inspection.KDF != "pbkdf2-sha256" || inspection.Iterations != 600000 || inspection.Cipher != "aes-256-gcm" || inspection.IVBytes != 16 {
-		t.Fatalf("unexpected inspection: %+v", inspection)
-	}
-	decrypted, err := Decrypt(parsed, "correct password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mnemonics, err := Recover(decrypted)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(mnemonics, []string{testMnemonic}) {
-		t.Fatalf("unexpected mnemonics: %#v", mnemonics)
-	}
-}
-
-func TestDecryptRejectsWrongPassword(t *testing.T) {
-	parsed, err := Parse(makeTestVault(t, "correct", 10000))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Decrypt(parsed, "wrong"); !errors.Is(err, ErrPasswordMismatch) {
-		t.Fatalf("expected ErrPasswordMismatch, got %v", err)
-	}
-}
-
-func TestRecoverSupportsNumericMnemonicAndRejectsNonHD(t *testing.T) {
-	values := make([]int, len(testMnemonic))
-	for i := range testMnemonic {
-		values[i] = int(testMnemonic[i])
-	}
-	plaintext := mustMarshal(t, []map[string]any{
-		{"type": "privateKey", "data": map[string]any{"mnemonic": testMnemonic}},
-		{"type": "hd", "data": map[string]any{"mnemonic": values}},
-	})
-	mnemonics, err := Recover(DecryptedState{Plaintext: plaintext})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(mnemonics, []string{testMnemonic}) {
-		t.Fatalf("unexpected mnemonics: %#v", mnemonics)
-	}
-}
-
-func TestRecoverRejectsInvalidMnemonic(t *testing.T) {
-	plaintext := []byte(`[{"type":"hd","data":{"mnemonic":"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"}}]`)
-	if _, err := Recover(DecryptedState{Plaintext: plaintext}); err == nil {
-		t.Fatal("expected invalid mnemonic to fail")
-	}
-}
-
-func TestExtractorReadsQuotedVaultWithoutModifyingLevelDB(t *testing.T) {
-	dir := t.TempDir()
-	db, err := leveldb.OpenFile(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw := makeTestVault(t, "password", 10000)
-	quoted := mustMarshal(t, string(raw))
-	if err := db.Put([]byte(StorageKey), quoted, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	before := directoryBytes(t, dir)
-	records, warnings, err := Extract(dir, "chrome", "Default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(warnings) != 0 || len(records) != 1 {
-		t.Fatalf("records=%#v warnings=%#v", records, warnings)
-	}
-	if records[0].Wallet != Name || records[0].Format != Format {
-		t.Fatalf("unexpected record: %+v", records[0])
-	}
-	if _, err := Parse(records[0].RawVault); err != nil {
-		t.Fatal(err)
-	}
-	after := directoryBytes(t, dir)
-	if !reflect.DeepEqual(before, after) {
-		t.Fatal("read-only extraction modified LevelDB files")
-	}
-}
 
 func makeTestVault(t *testing.T, password string, iterations int) json.RawMessage {
 	t.Helper()
-	plaintext, err := json.Marshal([]map[string]any{{
+	plaintext := wallettest.JSON(t, []map[string]any{{
 		"type": "hd", "walletId": "wallet-one",
-		"data": map[string]any{"accountIds": []string{"wallet-one"}, "mnemonic": testMnemonic},
+		"data": map[string]any{"accountIds": []string{"wallet-one"}, "mnemonic": wallettest.Mnemonic},
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	salt := []byte("0123456789abcdef0123456789abcdef")
-	iv := []byte("0123456789abcdef")
-	key := pbkdf2.Key([]byte(password), salt, iterations, 32, sha256.New)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gcm, err := cipher.NewGCMWithNonceSize(block, len(iv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	vault := vaultJSON{
-		Data: base64.StdEncoding.EncodeToString(gcm.Seal(nil, iv, plaintext, nil)),
-		IV:   base64.StdEncoding.EncodeToString(iv), Salt: base64.StdEncoding.EncodeToString(salt),
-		KeyMetadata: keyMetadata{Algorithm: "PBKDF2", Params: keyParams{Iterations: iterations}},
-	}
-	raw, err := json.Marshal(vault)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
+	return wallettest.KeyringVault(t, password, plaintext, iterations)
 }
 
-func directoryBytes(t *testing.T, dir string) map[string][]byte {
+func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := make(map[string][]byte)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		result[entry.Name()] = data
-	}
-	return result
+	v, err := parse(raw)
+	require.NoError(t, err)
+	return v
 }
 
-func mustMarshal(t *testing.T, value any) json.RawMessage {
-	t.Helper()
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatal(err)
+func TestUnlockAndInspect(t *testing.T) {
+	v := parseTestVault(t, makeTestVault(t, "correct password", 600000))
+
+	got, err := v.Unlock("correct password")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	details, ok := v.Inspect().(inspection)
+	require.True(t, ok)
+	assert.Equal(t, "pbkdf2-sha256", details.KDF)
+	assert.Equal(t, 600000, details.Iterations)
+	assert.Equal(t, len(wallettest.Salt), details.SaltBytes)
+	assert.Equal(t, len(wallettest.IV), details.IVBytes)
+	assert.Equal(t, 16, details.AuthenticatorBytes)
+}
+
+func TestUnlockRejectsAWrongPassword(t *testing.T) {
+	_, err := parseTestVault(t, makeTestVault(t, "correct", 1000)).Unlock("wrong")
+
+	require.ErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
+// Only hd keyrings hold Binance's mnemonic; one stored as a byte array is read the same as text.
+func TestUnlockReadsOnlyHDKeyrings(t *testing.T) {
+	plaintext := wallettest.JSON(t, []map[string]any{
+		{"type": "privateKey", "data": map[string]any{"mnemonic": "legal winner thank year wave sausage worth useful legal winner thank yellow"}},
+		{"type": "hd", "data": map[string]any{"mnemonic": wallettest.ByteArray(wallettest.Mnemonic)}},
+	})
+	v := parseTestVault(t, wallettest.KeyringVault(t, "pw", plaintext, 1000))
+
+	got, err := v.Unlock("pw")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+}
+
+func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
+	plaintext := wallettest.Keyrings(t, "hd", "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon")
+
+	_, err := parseTestVault(t, wallettest.KeyringVault(t, "pw", plaintext, 1000)).Unlock("pw")
+
+	require.ErrorIs(t, err, mnemonic.ErrNone)
+}
+
+func TestParseRequiresPBKDF2Metadata(t *testing.T) {
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(makeTestVault(t, "pw", 1000), &fields))
+	for name, metadata := range map[string]any{
+		"no metadata":   nil,
+		"other KDF":     map[string]any{"algorithm": "scrypt", "params": map[string]any{"iterations": 1000}},
+		"no iterations": map[string]any{"algorithm": "PBKDF2", "params": map[string]any{}},
+	} {
+		fields["keyMetadata"] = metadata
+		_, err := parse(wallettest.JSON(t, fields))
+		assert.Errorf(t, err, name)
 	}
-	return data
+}
+
+func TestExtractReadsAQuotedVault(t *testing.T) {
+	raw := makeTestVault(t, "password", 1000)
+	db := wallettest.OpenDB(t, map[string][]byte{storageKey: wallettest.JSON(t, string(raw))}, nil)
+
+	vaults, skipped, err := Wallet{}.Extract(db)
+
+	require.NoError(t, err)
+	assert.Empty(t, skipped)
+	require.Len(t, vaults, 1)
+	assert.JSONEq(t, string(raw), string(vaults[0]))
+}
+
+// Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
+func TestExtractReportsStorageWithoutVault(t *testing.T) {
+	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+
+	require.ErrorIs(t, err, vault.ErrNone)
+}
+
+func TestExtractReportsAnUnreadableVault(t *testing.T) {
+	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{storageKey: []byte(`"not JSON inside"`)}, nil))
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, vault.ErrNone)
+}
+
+func TestWalletIdentity(t *testing.T) {
+	assert.Equal(t, Name, Wallet{}.Name())
+	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
+	assert.Equal(t, Format, Wallet{}.Format())
+	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
 }

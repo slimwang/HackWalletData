@@ -18,8 +18,8 @@ linters:
 
     # Bug detection
     - bodyclose
-    - contextcheck
     - errchkjson
+    - testifylint
     - errorlint
     - gosec
     - nilerr
@@ -139,9 +139,9 @@ formatters:
     - goimports
   settings:
     gofumpt:
-      module-path: github.com/slimwang/HackWalletData
+      module-path: github.com/slimwang/hackwalletdata
       extra:
         group-params: true
     goimports:
       local-prefixes:
-        - github.com/slimwang/HackWalletData
+        - github.com/slimwang/hackwalletdata

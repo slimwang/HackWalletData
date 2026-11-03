@@ -1,3 +1,12 @@
+binary := "hack-wallet-data"
+pkg    := "./cmd/hack-wallet-data"
+
+# Version stamp injected via -ldflags (RFC-006 §1.6): tag/describe, short commit, UTC date.
+version   := `git describe --tags --always --dirty 2>/dev/null || echo dev`
+commit    := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
+buildDate := `date -u +%Y-%m-%dT%H:%M:%SZ`
+ldflags   := "-s -w -X main.ldflagVersion=" + version + " -X main.ldflagCommit=" + commit + " -X main.ldflagBuildDate=" + buildDate
+
 # List available recipes.
 default:
     @just --list
@@ -43,14 +52,14 @@ verify: fmt-check lint vet test-race
 
 # Build the CLI.
 build:
-    go build -trimpath -o HackWalletData ./cmd/HackWalletData
+    go build -trimpath -ldflags "{{ldflags}}" -o {{binary}} {{pkg}}
 
 # Build macOS, Windows, and Linux release binaries into dist/.
 build-all:
     mkdir -p dist
-    GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
-    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
+    GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-darwin-arm64 {{pkg}}
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-windows-amd64.exe {{pkg}}
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-linux-amd64 {{pkg}}
 
 # Install pinned developer tooling.
 install-tools:
@@ -58,5 +67,5 @@ install-tools:
 
 # Remove generated binaries, bundles, and coverage output.
 clean:
-    rm -f -- ./HackWalletData ./Vaults.hwd ./coverage.out ./coverage.html
+    rm -f -- ./hack-wallet-data ./wallet-data.hwd ./coverage.out ./coverage.html
     rm -rf -- ./dist

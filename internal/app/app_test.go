@@ -1,143 +1,56 @@
 package app
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"golang.org/x/crypto/pbkdf2"
-
-	"github.com/slimwang/HackWalletData/internal/bundle"
-	"github.com/slimwang/HackWalletData/internal/types"
-	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-const appTestMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+func TestValidate(t *testing.T) {
+	profilePath := t.TempDir()
+	output := filepath.Join(t.TempDir(), "case.hwd")
 
-func TestHelpVersionAndUsage(t *testing.T) {
-	tests := []struct {
-		name       string
-		args       []string
-		wantCode   int
-		wantOutput string
+	options, err := Validate(Flags{Browser: " Chrome ", ProfilePath: profilePath, Wallet: "trust, metamask,trust", Output: output})
+
+	require.NoError(t, err)
+	assert.Equal(t, "chrome", options.Browser)
+	assert.Equal(t, profilePath, options.ProfilePath)
+	assert.Equal(t, output, options.Output)
+	require.Len(t, options.Wallets, 2)
+	assert.Equal(t, "metamask", options.Wallets[0].Name(), "wallets keep registry order")
+	assert.Equal(t, "trust", options.Wallets[1].Name())
+}
+
+func TestValidateRejectsBadFlagsBeforeReadingAnyProfile(t *testing.T) {
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "existing.hwd")
+	require.NoError(t, os.WriteFile(existing, nil, 0o600))
+	output := filepath.Join(dir, "case.hwd")
+	for _, testCase := range []struct {
+		name  string
+		flags Flags
+		usage bool
+		want  string
 	}{
-		{name: "help", args: []string{"--help"}, wantCode: 0, wantOutput: "HackWalletData recover"},
-		{name: "version", args: []string{"version"}, wantCode: 0, wantOutput: "HackWalletData dev"},
-		{name: "unknown", args: []string{"unknown"}, wantCode: 2, wantOutput: "unknown command"},
-		{name: "inspect missing input", args: []string{"inspect"}, wantCode: 2, wantOutput: "Usage: HackWalletData inspect"},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			code := Run(test.args, nil, &stdout, &stderr)
-			if code != test.wantCode {
-				t.Fatalf("exit code %d, want %d", code, test.wantCode)
-			}
-			if combined := stdout.String() + stderr.String(); !strings.Contains(combined, test.wantOutput) {
-				t.Fatalf("output %q does not contain %q", combined, test.wantOutput)
-			}
+		{"unknown browser", Flags{Browser: "netscape", Output: output}, true, "unknown browser"},
+		{"unknown wallet", Flags{Wallet: "metamask,mystery", Output: output}, true, `unknown wallet "mystery"`},
+		{"empty wallet list", Flags{Wallet: " , ", Output: output}, true, "no wallets selected"},
+		{"profile path with all", Flags{ProfilePath: dir, Output: output}, true, "single -b"},
+		{"missing profile path", Flags{Browser: "chrome", ProfilePath: filepath.Join(dir, "missing"), Output: output}, false, "profile path"},
+		{"profile path is a file", Flags{Browser: "chrome", ProfilePath: existing, Output: output}, false, "not a directory"},
+		{"no output", Flags{}, true, "-o needs a bundle path"},
+		{"existing output", Flags{Output: existing}, false, "output file already exists"},
+		{"missing output dir", Flags{Output: filepath.Join(dir, "missing", "case.hwd")}, false, "output dir"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, err := Validate(testCase.flags)
+			require.ErrorContains(t, err, testCase.want)
+			_, isUsage := errors.AsType[UsageError](err)
+			assert.Equal(t, testCase.usage, isUsage)
 		})
 	}
-}
-
-func TestInspectAndRecoverCommands(t *testing.T) {
-	path := writeAppTestBundle(t, "correct password", 12000)
-
-	var inspectOut, inspectErr bytes.Buffer
-	if code := Run([]string{"inspect", path}, nil, &inspectOut, &inspectErr); code != 0 {
-		t.Fatalf("inspect exit code %d: %s", code, inspectErr.String())
-	}
-	if !strings.Contains(inspectOut.String(), `"iterations": 12000`) {
-		t.Fatalf("inspect output does not contain parsed parameters: %s", inspectOut.String())
-	}
-
-	var recoverOut, recoverErr bytes.Buffer
-	if code := Run([]string{"recover", "--password", "correct password", path}, nil, &recoverOut, &recoverErr); code != 0 {
-		t.Fatalf("recover exit code %d: %s", code, recoverErr.String())
-	}
-	if !strings.Contains(recoverOut.String(), appTestMnemonic) {
-		t.Fatalf("recovery output does not contain expected mnemonic: %s", recoverOut.String())
-	}
-
-	var wrongOut, wrongErr bytes.Buffer
-	if code := Run([]string{"recover", "--password", "wrong password", path}, nil, &wrongOut, &wrongErr); code != 1 {
-		t.Fatalf("wrong-password exit code %d, want 1", code)
-	}
-	if strings.Contains(wrongOut.String(), appTestMnemonic) {
-		t.Fatalf("wrong password produced a mnemonic: %s", wrongOut.String())
-	}
-}
-
-func TestRecoverPasswordFileReportsMatchedCandidate(t *testing.T) {
-	path := writeAppTestBundle(t, "second candidate", 10000)
-	passwordFile := filepath.Join(t.TempDir(), "passwords.txt")
-	if err := os.WriteFile(passwordFile, []byte("first candidate\nsecond candidate\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	var stdout, stderr bytes.Buffer
-	code := Run([]string{"recover", "--password-file", passwordFile, path}, nil, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("recover exit code %d: %s", code, stderr.String())
-	}
-	if !strings.Contains(stdout.String(), `"password": "second candidate"`) {
-		t.Fatalf("matched candidate missing from output: %s", stdout.String())
-	}
-}
-
-func writeAppTestBundle(t *testing.T, password string, iterations int) string {
-	t.Helper()
-	raw := makeAppTestVault(t, password, iterations)
-	record, err := types.NewVaultRecord(metamask.Name, "chrome", "Default", metamask.Format, raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "Vaults.hwd")
-	if err := bundle.Write(path, bundle.New("test", []types.VaultRecord{record}, nil)); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func makeAppTestVault(t *testing.T, password string, iterations int) json.RawMessage {
-	t.Helper()
-	plaintext, err := json.Marshal([]map[string]any{{
-		"type": "HD Key Tree",
-		"data": map[string]any{"mnemonic": appTestMnemonic},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	salt := []byte("0123456789abcdef0123456789abcdef")
-	iv := []byte("0123456789ab")
-	key := pbkdf2.Key([]byte(password), salt, iterations, 32, sha256.New)
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	vault := map[string]any{
-		"data": base64.StdEncoding.EncodeToString(gcm.Seal(nil, iv, plaintext, nil)),
-		"iv":   base64.StdEncoding.EncodeToString(iv),
-		"salt": base64.StdEncoding.EncodeToString(salt),
-		"keyMetadata": map[string]any{
-			"algorithm": "PBKDF2",
-			"params":    map[string]any{"iterations": iterations},
-		},
-	}
-	raw, err := json.Marshal(vault)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
 }

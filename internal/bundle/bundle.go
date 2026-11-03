@@ -1,33 +1,48 @@
 package bundle
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/slimwang/HackWalletData/internal/types"
+	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
+// SchemaVersion is the .hwd format version this build writes and the only one it reads.
 const SchemaVersion = 1
 
+// Bundle is the .hwd file archive writes on the origin host and inspect and restore read on the analyst host.
 type Bundle struct {
-	SchemaVersion int                 `json:"schema_version"`
-	ToolVersion   string              `json:"tool_version"`
-	CreatedAt     time.Time           `json:"created_at"`
-	Vaults        []types.VaultRecord `json:"vaults"`
-	Warnings      []types.Warning     `json:"warnings,omitempty"`
+	SchemaVersion int            `json:"schema_version"`
+	ToolVersion   string         `json:"tool_version"`
+	CreatedAt     time.Time      `json:"created_at"`
+	Vaults        []vault.Record `json:"vaults"`
+	Summary       []Row          `json:"summary,omitempty"`
 }
 
-func New(toolVersion string, vaults []types.VaultRecord, warnings []types.Warning) Bundle {
+// Row is one line of the archive summary, kept so whoever restores the bundle sees what collection missed.
+// Detail and Skipped are the text of the errors archive saw: a bundle carries messages, not Go errors.
+type Row struct {
+	Browser string   `json:"browser"`
+	Profile string   `json:"profile,omitempty"`
+	Wallet  string   `json:"wallet,omitempty"`
+	Outcome string   `json:"outcome"`
+	Vaults  int      `json:"vaults"`
+	Detail  string   `json:"detail,omitempty"`
+	Skipped []string `json:"skipped,omitempty"`
+}
+
+func New(toolVersion string, vaults []vault.Record, summary []Row) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
 		ToolVersion:   toolVersion,
 		CreatedAt:     time.Now().UTC(),
 		Vaults:        vaults,
-		Warnings:      warnings,
+		Summary:       summary,
 	}
 }
 
@@ -37,6 +52,7 @@ func Read(path string) (Bundle, error) {
 		return Bundle{}, err
 	}
 
+	// json/v2 rejects duplicate names and invalid UTF-8, so a tampered bundle cannot mean two things at once.
 	var result Bundle
 	if err := json.Unmarshal(data, &result); err != nil {
 		return Bundle{}, fmt.Errorf("invalid .hwd JSON: %w", err)
@@ -71,12 +87,11 @@ func Write(path string, value Bundle) error {
 	if err := value.Validate(); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(value, "", "  ")
+	data, err := json.Marshal(value, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
-	return WriteFile(path, data)
+	return WriteFile(path, append(data, '\n'))
 }
 
 func WriteFile(path string, data []byte) (err error) {

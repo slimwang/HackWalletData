@@ -31,7 +31,7 @@
 # --- Re-block generated / secret / local-only artifacts (override the whitelist) ---
 
 # Compiled CLI and cross-compiled release binaries.
-/HackWalletData
+/hack-wallet-data
 *.exe
 /dist/
 

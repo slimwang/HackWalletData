@@ -6,32 +6,31 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/slimwang/HackWalletData/internal/types"
-	"github.com/slimwang/HackWalletData/internal/wallet/binance"
-	"github.com/slimwang/HackWalletData/internal/wallet/coinbase"
-	"github.com/slimwang/HackWalletData/internal/wallet/metamask"
-	"github.com/slimwang/HackWalletData/internal/wallet/okx"
-	"github.com/slimwang/HackWalletData/internal/wallet/phantom"
-	"github.com/slimwang/HackWalletData/internal/wallet/trust"
+	"github.com/syndtr/goleveldb/leveldb"
+
+	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
+	"github.com/slimwang/hackwalletdata/internal/wallet/coinbase"
+	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
+	"github.com/slimwang/hackwalletdata/internal/wallet/okx"
+	"github.com/slimwang/hackwalletdata/internal/wallet/phantom"
+	"github.com/slimwang/hackwalletdata/internal/wallet/trust"
 )
 
-// Wallet is one supported wallet: where its Vault lives in the browser, and how
-// to extract, inspect, and recover it. Implementations live in the wallet's own
-// package and never reference another wallet.
+// Wallet is one supported browser-extension wallet: where it keeps its vault, and how to read and parse it.
+// Each wallet package implements it without referring to any other wallet.
 type Wallet interface {
 	Name() string
 	ExtensionID() string
-	Storage() types.StorageKind
+	Storage() vault.StorageKind
+	Format() string // the format every vault record of this wallet carries
 
-	// Extract reads Vault records from a copied LevelDB directory.
-	Extract(levelDBDir, browser, profile string) ([]types.VaultRecord, []types.Warning, error)
+	// Extract reads the raw vaults from a copy of the extension's storage. Records it found but could not read
+	// come back in skipped, beside the vaults it could; storage that holds no vault is vault.ErrNone.
+	Extract(db *leveldb.DB) (vaults []json.RawMessage, skipped []error, err error)
 
-	// Inspect parses a raw Vault into a wallet-specific summary without decrypting it.
-	Inspect(raw json.RawMessage) (any, error)
-
-	// Recover returns checksum-valid mnemonics, or types.ErrCandidateRejected
-	// when the password is wrong.
-	Recover(raw json.RawMessage, password string) ([]string, error)
+	// Parse decodes a raw vault without a password.
+	Parse(raw json.RawMessage) (vault.Encrypted, error)
 }
 
 // registry is ordered by name so command output is stable.

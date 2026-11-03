@@ -1,18 +1,16 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 
-	"github.com/slimwang/HackWalletData/internal/bundle"
-	"github.com/slimwang/HackWalletData/internal/types"
-	"github.com/slimwang/HackWalletData/internal/wallet"
+	"github.com/slimwang/hackwalletdata/internal/bundle"
+	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-type inspectedVault struct {
+// InspectedVault is one vault's description in the inspect report.
+type InspectedVault struct {
 	ID      string `json:"id"`
 	Wallet  string `json:"wallet"`
 	Browser string `json:"browser"`
@@ -22,64 +20,70 @@ type inspectedVault struct {
 	Error   string `json:"error,omitempty"`
 }
 
-type inspectionOutput struct {
+// InspectReport is the whole-bundle inspect output.
+type InspectReport struct {
 	SchemaVersion int              `json:"schema_version"`
 	ToolVersion   string           `json:"tool_version"`
-	Vaults        []inspectedVault `json:"vaults"`
-	Warnings      []types.Warning  `json:"warnings,omitempty"`
+	Vaults        []InspectedVault `json:"vaults"`
+	Summary       []bundle.Row     `json:"summary,omitempty"`
 }
 
-func runInspect(args []string, stdout, stderr io.Writer) int {
-	flags := newFlagSet("inspect", stderr, func() {
-		fmt.Fprintln(stderr, "Usage: HackWalletData inspect <Vaults.hwd>")
-	})
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	if flags.NArg() != 1 {
-		flags.Usage()
-		return 2
-	}
-	loaded, err := bundle.Read(flags.Arg(0))
+// JSON renders the report as indented JSON with a trailing newline.
+func (r InspectReport) JSON() ([]byte, error) {
+	return indentJSON(r)
+}
+
+// Inspect validates a bundle and describes every vault without a password. It
+// returns the report together with a PartialError when only some records parse,
+// or a plain error when none do.
+func Inspect(path string) (InspectReport, error) {
+	loaded, err := bundle.Read(path)
 	if err != nil {
-		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
-		return 1
+		return InspectReport{}, err
 	}
-	output := inspectionOutput{SchemaVersion: loaded.SchemaVersion, ToolVersion: loaded.ToolVersion, Warnings: loaded.Warnings}
-	successes := 0
+	report := InspectReport{
+		SchemaVersion: loaded.SchemaVersion,
+		ToolVersion:   loaded.ToolVersion,
+		Summary:       loaded.Summary,
+	}
+	parsed := 0
 	for _, record := range loaded.Vaults {
-		item := inspectedVault{ID: record.ID, Wallet: record.Wallet, Browser: record.Browser, Profile: record.Profile, Format: record.Format}
-		details, err := inspectVault(record)
-		if err != nil {
-			item.Error = err.Error()
+		item := InspectedVault{
+			ID: record.ID, Wallet: record.Wallet, Browser: record.Browser,
+			Profile: record.Profile, Format: record.Format,
+		}
+		details, inspectErr := inspectVault(record)
+		if inspectErr != nil {
+			item.Error = inspectErr.Error()
 		} else {
 			item.Details = details
-			successes++
+			parsed++
 		}
-		output.Vaults = append(output.Vaults, item)
+		report.Vaults = append(report.Vaults, item)
 	}
-	data, err := json.MarshalIndent(output, "", "  ")
-	if err != nil {
-		fmt.Fprintf(stderr, "[ERROR] %v\n", err)
-		return 1
+	switch {
+	case parsed == 0:
+		return report, errors.New("no vault record could be parsed")
+	case parsed != len(loaded.Vaults):
+		return report, Partialf("parsed %d of %d vault records", parsed, len(loaded.Vaults))
+	default:
+		return report, nil
 	}
-	fmt.Fprintln(stdout, string(data))
-	if successes == 0 {
-		return 1
-	}
-	if successes != len(loaded.Vaults) {
-		return 3
-	}
-	return 0
 }
 
-func inspectVault(record types.VaultRecord) (any, error) {
+func inspectVault(record vault.Record) (any, error) {
+	parsed, err := parseVault(record)
+	if err != nil {
+		return nil, err
+	}
+	return parsed.Inspect(), nil
+}
+
+// parseVault finds the record's wallet in this build and parses its raw vault.
+func parseVault(record vault.Record) (vault.Encrypted, error) {
 	supported, ok := wallet.Lookup(record.Wallet)
 	if !ok {
-		return nil, errors.New("wallet parser is not available")
+		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}
-	return supported.Inspect(record.RawVault)
+	return supported.Parse(record.RawVault)
 }
