@@ -29,11 +29,6 @@ type InspectReport struct {
 	Summary       []bundle.SummaryRow `json:"summary,omitempty"`
 }
 
-// JSON renders the report as indented JSON with a trailing newline.
-func (r InspectReport) JSON() ([]byte, error) {
-	return indentJSON(r)
-}
-
 // Inspect validates a bundle and describes every vault without a password. It
 // returns the report together with a PartialError when only some records parse,
 // or a plain error when none do.

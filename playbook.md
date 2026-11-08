@@ -1,8 +1,8 @@
 # HackWalletData Demo Playbook
 
-This playbook covers the cross-platform build, Vault collection, and mnemonic recovery workflow for HackWalletData.
+This playbook covers the cross-platform build, vault collection, inspection, and mnemonic recovery workflow for HackWalletData.
 
-> Use this tool only on wallet data and systems that you own or are explicitly authorized to test. Recovered passwords and mnemonic phrases can grant direct control over wallet assets. Never disclose them, commit them to version control, or use the demo credentials with a real wallet.
+> Use this tool only on wallet data and systems that you own or are explicitly authorized to test. Recovered mnemonic phrases grant direct control over wallet assets. Never disclose them, commit them to version control, or use the demo credentials with a real wallet.
 
 ## 1. Prerequisites
 
@@ -19,158 +19,82 @@ Run all commands below from the project root.
 just build-all
 ```
 
-Expected output:
+The recipe cross-compiles with `-trimpath` and stamps the version, commit, and build date from git. After it completes, `dist/` should contain:
 
 ```text
-mkdir -p dist
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
+hack-wallet-data-darwin-arm64
+hack-wallet-data-windows-amd64.exe
+hack-wallet-data-linux-amd64
 ```
 
-This recipe is equivalent to running:
+## 3. Collect vaults
 
-```console
-mkdir -p dist
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-darwin-arm64 ./cmd/HackWalletData
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-windows-amd64.exe ./cmd/HackWalletData
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o dist/HackWalletData-linux-amd64 ./cmd/HackWalletData
-```
-
-After the build completes, `dist/` should contain:
-
-```text
-HackWalletData-darwin-arm64
-HackWalletData-windows-amd64.exe
-HackWalletData-linux-amd64
-```
-
-## 3. Collect Vaults
-
-To collect from a dedicated test profile rather than the installed Chrome, pass `--chrome-user-data-dir`:
-
-```console
-./HackWalletData-darwin-arm64 collect --chrome-user-data-dir "$HOME/hwd-lab/chrome-profile" -o lab.hwd
-```
-
-Enter the build output directory and run the macOS ARM64 binary:
+Enter the build output directory and archive the installed Chrome:
 
 ```console
 cd dist
-./HackWalletData-darwin-arm64
+./hack-wallet-data-darwin-arm64 archive
 ```
 
-Running the binary without a subcommand is equivalent to running `collect`. The default output is `Vaults.hwd` in the current directory.
+To collect a dedicated test profile instead of the installed Chrome, name the browser and its user data directory:
 
-Expected output:
+```console
+./hack-wallet-data-darwin-arm64 archive -b chrome -p "$HOME/hwd-lab/chrome-profile"
+```
+
+The bundle is written to `wallet-data.hwd` in the current directory; `-o` chooses another path. An existing file is never overwritten. Running the binary without a subcommand prints help.
+
+Expected output on stderr, ending with one summary row per profile and wallet:
 
 ```text
-wrote 6 vault(s) to Vaults.hwd
+[INF] Extracting Chrome...
+[INF] Archived 6 vault(s) to wallet-data.hwd
+Browser  Profile  Wallet    Result  Vaults  Detail
+chrome   Default  binance   ok      1
+chrome   Default  coinbase  ok      1
+chrome   Default  metamask  ok      1
+chrome   Default  okx       ok      1
+chrome   Default  phantom   ok      1
+chrome   Default  trust     ok      1
 ```
 
-Confirm that the bundle was created:
+## 4. Inspect the bundle
 
 ```console
-ls -lh Vaults.hwd
+./hack-wallet-data-darwin-arm64 inspect wallet-data.hwd
 ```
 
-## 4. Recover with a password dictionary
+`inspect` needs no password. It prints every vault as JSON: its wallet and format, then its encryption layers, each a key derivation with its cost and whether that cost was `recorded`, a `default`, or `assumed`, and the cipher the derived key opens.
 
-The `recover` command requires the target `.hwd` bundle as its final positional argument. The following command omits that argument, so it only prints the usage message and exits:
+## 5. Recover with a password dictionary
 
 ```console
-./HackWalletData-darwin-arm64 recover --password-file ../passwordsDict.txt
+./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file ../passwordsDict.txt
 ```
+
+The bundle is the one positional argument. Expected output:
 
 ```text
-Usage: HackWalletData recover [--password value | --password-file path] [-o result] <Vaults.hwd>
+[INF] wrote 6 recovered mnemonic(s) to results
 ```
 
-Use the following command instead:
-
-```console
-./HackWalletData-darwin-arm64 recover --password-file ../passwordsDict.txt Vaults.hwd
-```
-
-Expected output with the supplied test fixtures:
+The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` chooses another directory and `-f csv` writes `mnemonic.csv` instead. The matched password is never written. With the supplied test fixtures, the file holds one row per wallet:
 
 ```json
 [
   {
-    "vault_id": "vault-7ab27b6b524c41b9",
+    "vault_id": "vault-…",
     "wallet": "binance",
     "browser": "chrome",
     "profile": "Default",
-    "password": "BinanceP@ssW0rd",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
-  },
-  {
-    "vault_id": "vault-83b4d2486489ced0",
-    "wallet": "coinbase",
-    "browser": "chrome",
-    "profile": "Default",
-    "password": "CoinbaseP@ssW0rd",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
-  },
-  {
-    "vault_id": "vault-bd0120b3d030e0ec",
-    "wallet": "metamask",
-    "browser": "chrome",
-    "profile": "Default",
-    "password": "metamaskP@ssW0rd",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
-  },
-  {
-    "vault_id": "vault-c355261bb3c4accf",
-    "wallet": "okx",
-    "browser": "chrome",
-    "profile": "Default",
-    "password": "OKXP@ssW0rd",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
-  },
-  {
-    "vault_id": "vault-a96a64e75b4a67c0",
-    "wallet": "phantom",
-    "browser": "chrome",
-    "profile": "Default",
-    "password": "[REDACTED]",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
-  },
-  {
-    "vault_id": "vault-28cb8608a513d48d",
-    "wallet": "trust",
-    "browser": "chrome",
-    "profile": "Default",
-    "password": "TrustWalletP@ssW0rd",
-    "mnemonics": [
-      "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
-    ]
+    "mnemonic": "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
   }
 ]
 ```
 
-To write the recovery results to a file:
+> `results/mnemonic.json` contains plaintext mnemonic phrases and must be treated as highly sensitive. Never commit it to Git. Dispose of it after the demo according to your organization's data-handling policy.
 
-```console
-./HackWalletData-darwin-arm64 recover \
-  --password-file ../passwordsDict.txt \
-  -o recovered.json \
-  Vaults.hwd
-```
-
-> `recovered.json` contains plaintext passwords and mnemonic phrases and must be treated as highly sensitive. Never commit it to Git. Dispose of it after the demo according to your organization's data-handling policy.
-
-## 5. Expected recovery results
+## 6. Expected recovery results
 
 With the supplied test fixtures, recovery should return six wallets:
 
@@ -180,8 +104,10 @@ With the supplied test fixtures, recovery should return six wallets:
 | Coinbase | Chrome | Default | `CoinbaseP@ssW0rd` |
 | MetaMask | Chrome | Default | `metamaskP@ssW0rd` |
 | OKX | Chrome | Default | `OKXP@ssW0rd` |
-| Phantom | Chrome | Default | `[REDACTED]` |
+| Phantom | Chrome | Default | `PhantomLab#2026` |
 | Trust Wallet | Chrome | Default | `TrustWalletP@ssW0rd` |
+
+Phantom rejects passwords that read as "password" even in leetspeak, so its demo password breaks the pattern of the others.
 
 All six test wallets should recover the same mnemonic phrase:
 
@@ -191,27 +117,31 @@ lizard cigar ski okay survey fame ticket camera raven answer tragic legend
 
 These passwords and the mnemonic phrase are demo fixtures only. Do not use them with any real wallet.
 
-## 6. Demo checklist
+## 7. Demo checklist
 
 - [ ] The current working directory is the project root
 - [ ] `go version` satisfies the project requirement
 - [ ] `just build-all` completes successfully
 - [ ] `dist/` contains binaries for all three target platforms
-- [ ] Collection creates `dist/Vaults.hwd`
+- [ ] `archive` prints six `ok` rows and creates `dist/wallet-data.hwd`
+- [ ] `inspect` describes six vaults
 - [ ] `passwordsDict.txt` contains one candidate password per line
-- [ ] The recovery command includes `Vaults.hwd` as its final argument
-- [ ] The recovery result contains all six expected wallets
+- [ ] `restore` writes `results/mnemonic.json` with all six expected wallets
 - [ ] Sensitive output is excluded from recordings, logs, and version control
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
-### The command only prints `Usage`
+### `restore needs exactly one <bundle.hwd>`
 
-Verify that the `.hwd` bundle is provided at the end of the recovery command:
+The bundle is missing from the command. Pass it as the positional argument:
 
 ```console
-./HackWalletData-darwin-arm64 recover --password-file ../passwordsDict.txt Vaults.hwd
+./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file ../passwordsDict.txt
 ```
+
+### `output file already exists`
+
+`archive` never overwrites a bundle and `restore` never overwrites a result. Move the old file aside, or pass `-o` to `archive` or `-d` to `restore`.
 
 ### The password dictionary cannot be found
 
@@ -223,7 +153,7 @@ test -f ../passwordsDict.txt && echo "password file found"
 
 ### Not all wallets are collected
 
-Confirm that the target wallets are installed in a supported Chrome profile and that the current user has permission to read that profile. The current release supports only the browsers, wallets, and authentication methods listed in the README.
+Read the summary table `archive` prints. `absent` means the extension keeps no storage in that profile, or storage without a wallet in it; `error` carries the reason in its `Detail` column. The current release supports only the browsers, wallets, and authentication methods listed in the README.
 
 ### Check the exit code
 
@@ -232,7 +162,7 @@ echo $?
 ```
 
 | Exit code | Meaning |
-| ---: | --- |
+| --: | --- |
 | 0 | Complete success |
 | 1 | Execution failed with no valid result |
 | 2 | Command-line usage error |

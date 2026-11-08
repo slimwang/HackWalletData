@@ -64,8 +64,8 @@ func (s Summary) failures() int {
 	return count
 }
 
-// rows is the summary as the bundle keeps it: the one place its errors become text.
-func (s Summary) rows() []bundle.SummaryRow {
+// Rows is the summary as the bundle keeps it and archive prints it: the one place its errors become text.
+func (s Summary) Rows() []bundle.SummaryRow {
 	rows := make([]bundle.SummaryRow, len(s.Results))
 	for i, result := range s.Results {
 		rows[i] = bundle.SummaryRow{

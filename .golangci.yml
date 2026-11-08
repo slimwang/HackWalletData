@@ -71,6 +71,7 @@ linters:
           files:
             - "**/internal/app/**"
             - "**/internal/bundle/**"
+            - "**/internal/output/**"
             - "**/internal/vault/**"
           deny:
             - pkg: encoding/json$

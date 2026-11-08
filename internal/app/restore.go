@@ -2,15 +2,13 @@ package app
 
 import (
 	"context"
-	"encoding/csv"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/log"
+	"github.com/slimwang/hackwalletdata/internal/output"
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
@@ -31,18 +29,9 @@ type RestoreFlags struct {
 // RestoreOptions are validated restore inputs.
 type RestoreOptions struct {
 	Wallets []wallet.Wallet
-	Format  string
+	Format  output.Format
 	Dir     string
 	Workers int
-}
-
-// recoveredRow is one recovered mnemonic. The matched password is never written.
-type recoveredRow struct {
-	VaultID  string `json:"vault_id"`
-	Wallet   string `json:"wallet"`
-	Browser  string `json:"browser"`
-	Profile  string `json:"profile"`
-	Mnemonic string `json:"mnemonic"`
 }
 
 // ValidateRestore turns restore flags into options, failing before any bundle is read.
@@ -50,12 +39,9 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	if flags.Password != "" && flags.PasswordFile != "" {
 		return RestoreOptions{}, Usagef("--password and --password-file are mutually exclusive")
 	}
-	format := strings.ToLower(strings.TrimSpace(flags.Format))
-	if format == "" {
-		format = "json"
-	}
-	if format != "json" && format != "csv" {
-		return RestoreOptions{}, Usagef("unknown format %q, available: json|csv", flags.Format)
+	format, err := output.ParseFormat(flags.Format)
+	if err != nil {
+		return RestoreOptions{}, Usagef("%v", err)
 	}
 	wallets, err := selectWallets(flags.Wallet)
 	if err != nil {
@@ -91,8 +77,8 @@ func Restore(ctx context.Context, path string, options RestoreOptions, candidate
 	if len(matches) == 0 {
 		return errors.New("no mnemonic was recovered")
 	}
-	rows := rowsFromMatches(matches)
-	if err := writeResults(options.Dir, options.Format, rows); err != nil {
+	rows := recoveredRows(matches)
+	if err := output.WriteMnemonics(options.Dir, options.Format, rows); err != nil {
 		return err
 	}
 	log.Infof("wrote %d recovered mnemonic(s) to %s", len(rows), options.Dir)
@@ -159,49 +145,16 @@ func reportFailures(failures []recovery.Failure) {
 	}
 }
 
-func rowsFromMatches(matches []recovery.Match) []recoveredRow {
-	var rows []recoveredRow
+// recoveredRows lists one row per recovered mnemonic; the matched password is left behind.
+func recoveredRows(matches []recovery.Match) []output.Recovered {
+	var rows []output.Recovered
 	for _, match := range matches {
 		for _, mnemonic := range match.Mnemonics {
-			rows = append(rows, recoveredRow{
+			rows = append(rows, output.Recovered{
 				VaultID: match.Record.ID, Wallet: match.Record.Wallet,
 				Browser: match.Record.Browser, Profile: match.Record.Profile, Mnemonic: mnemonic,
 			})
 		}
 	}
 	return rows
-}
-
-// writeResults creates the result directory (0700) and writes one private,
-// non-overwriting result file (0600), as every row is a wallet secret.
-func writeResults(dir, format string, rows []recoveredRow) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	name, encode := "mnemonic.json", encodeJSON
-	if format == "csv" {
-		name, encode = "mnemonic.csv", encodeCSV
-	}
-	data, err := encode(rows)
-	if err != nil {
-		return err
-	}
-	return bundle.WriteFile(filepath.Join(dir, name), data)
-}
-
-func encodeJSON(rows []recoveredRow) ([]byte, error) {
-	return indentJSON(rows)
-}
-
-func encodeCSV(rows []recoveredRow) ([]byte, error) {
-	records := [][]string{{"vault_id", "wallet", "browser", "profile", "mnemonic"}}
-	for _, row := range rows {
-		records = append(records, []string{row.VaultID, row.Wallet, row.Browser, row.Profile, row.Mnemonic})
-	}
-	var buffer strings.Builder
-	writer := csv.NewWriter(&buffer)
-	if err := writer.WriteAll(records); err != nil {
-		return nil, err
-	}
-	return []byte(buffer.String()), nil
 }

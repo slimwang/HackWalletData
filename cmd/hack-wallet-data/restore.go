@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"strings"
 
@@ -11,7 +10,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-func newRestoreCmd(stdin *os.File, _ io.Writer) *cobra.Command {
+func newRestoreCmd(stdin *os.File) *cobra.Command {
 	var flags app.RestoreFlags
 	cmd := &cobra.Command{
 		Use:   "restore <bundle.hwd>",

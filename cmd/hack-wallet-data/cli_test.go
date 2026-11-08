@@ -122,16 +122,6 @@ func TestRestoreWrongPasswordExitsOne(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist, "a result file was written for a failed recovery")
 }
 
-func TestRestoreResultFileIsOwnerOnly(t *testing.T) {
-	path := writeTestBundle(t, "pw", 10000)
-	dir := filepath.Join(t.TempDir(), "out")
-	code, _, stderr := exec(t, "restore", path, "--password", "pw", "-d", dir)
-	require.Equalf(t, 0, code, "stderr: %s", stderr)
-	info, err := os.Stat(filepath.Join(dir, "mnemonic.json"))
-	require.NoError(t, err)
-	assertOwnerOnly(t, info)
-}
-
 func writeTestBundle(t *testing.T, password string, iterations int) string {
 	t.Helper()
 	record, err := vault.NewRecord(vault.Record{

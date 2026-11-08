@@ -55,7 +55,7 @@ func TestArchiveWritesTheBundleAndReportsEveryWallet(t *testing.T) {
 	assert.Equal(t, "metamask", written.Vaults[0].Wallet)
 	assert.Equal(t, "chrome", written.Vaults[0].Browser)
 	assert.Equal(t, "Default", written.Vaults[0].Profile)
-	assert.Equal(t, summary.rows(), written.Summary, "the bundle keeps the summary archive printed")
+	assert.Equal(t, summary.Rows(), written.Summary, "the bundle keeps the summary archive printed")
 	rows := make(map[string]bundle.SummaryRow, len(written.Summary))
 	for _, row := range written.Summary {
 		rows[row.Wallet] = row
@@ -136,5 +136,5 @@ func TestSummaryRows(t *testing.T) {
 	assert.Equal(t, []bundle.SummaryRow{
 		{Browser: "chrome", Outcome: "error", Detail: "permission denied"},
 		{Browser: "chrome", Profile: "Default", Wallet: "trust", Outcome: "partial", Vaults: 1, Skipped: []string{`StoredKey "x" is not valid JSON`}},
-	}, summary.rows())
+	}, summary.Rows())
 }

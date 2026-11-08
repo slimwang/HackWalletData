@@ -63,7 +63,7 @@ build-all:
 
 # Install pinned developer tooling.
 install-tools:
-    go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
+    go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
 # Remove generated binaries, bundles, and coverage output.
 clean:

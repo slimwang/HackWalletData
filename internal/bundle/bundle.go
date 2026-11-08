@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
+	"github.com/slimwang/hackwalletdata/internal/privatefile"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
@@ -97,54 +97,5 @@ func Write(path string, b Bundle) error {
 	if err != nil {
 		return err
 	}
-	return WriteFile(path, append(data, '\n'))
-}
-
-// WriteFile writes data to a new file at path, created 0600 through a synced same-directory temporary file and
-// never replacing an existing one.
-func WriteFile(path string, data []byte) (err error) {
-	if path == "" {
-		return errors.New("output path is required")
-	}
-	if _, statErr := os.Stat(path); statErr == nil {
-		return fmt.Errorf("output file already exists: %s", path)
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return statErr
-	}
-
-	dir := filepath.Dir(path)
-	file, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tempPath := file.Name()
-	defer func() {
-		_ = file.Close()
-		if err != nil {
-			_ = os.Remove(tempPath)
-		}
-	}()
-
-	if err = file.Chmod(0o600); err != nil {
-		return err
-	}
-	if _, err = file.Write(data); err != nil {
-		return err
-	}
-	if err = file.Sync(); err != nil {
-		return err
-	}
-	if err = file.Close(); err != nil {
-		return err
-	}
-
-	if _, statErr := os.Stat(path); statErr == nil {
-		return fmt.Errorf("output file appeared while writing: %s", path)
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return statErr
-	}
-	if err = os.Rename(tempPath, path); err != nil {
-		return err
-	}
-	return nil
+	return privatefile.Write(path, append(data, '\n'))
 }

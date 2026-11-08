@@ -167,7 +167,8 @@ Recovery (restore):
 - `internal/wallet/passworder` opens the `@metamask/browser-passworder` ciphertext MetaMask, Binance, OKX, and Trust share; `internal/wallet/keyring` reads the KeyringController keyrings it decrypts to for MetaMask, Binance, and OKX; `internal/wallet/storedjson` unwraps the JSON extensions persist inside a string.
 - Wallet packages parse third-party extension data with `encoding/json`, whose lenient semantics match what extensions write; the bundle, this tool's own format, is read strictly with `encoding/json/v2`. The two meet at `jsontext.Value`, the raw vault, and `.golangci.yml` keeps each side to its package.
 - `internal/mnemonic` normalizes, checksum-validates, and deduplicates the phrases every wallet recovers.
-- `internal/bundle` owns `.hwd` validation and writing; `internal/recovery` tries candidates against each parsed vault in parallel, stopping at the first match or at Ctrl-C.
+- `internal/bundle` reads, validates, and writes the `.hwd` file; `internal/recovery` tries candidates against each parsed vault in parallel, stopping at the first match or at Ctrl-C.
+- `internal/output` renders what the commands show (the archive summary table, inspect's JSON) and writes restore's result file; `internal/privatefile` writes every file that holds wallet material, owner-only, atomically, and never over an existing file.
 - `internal/app` runs the pipeline behind every command: `Archive` discovers, plans, captures, extracts, and writes the bundle in one call, as `Inspect` and `Restore` do for theirs. A browser's base package (`chromium`) is wired in at one table, so adding one never touches the pipeline's stages. `cmd/hack-wallet-data` only binds flags, renders output, and maps errors to exit codes.
 - `internal/wallet/wallettest` builds the synthetic storage and vaults the wallet tests read.
 

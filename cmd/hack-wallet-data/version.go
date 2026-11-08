@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"runtime"
 	"runtime/debug"
 
@@ -11,14 +10,14 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 )
 
-func newVersionCmd(stdout io.Writer) *cobra.Command {
+func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Print version, commit, and build information",
 		Args:  noArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			v, c, d := versionInfo()
-			fmt.Fprintf(stdout, "hack-wallet-data %s\ncommit:   %s\nbuilt:    %s\ngo:       %s\nplatform: %s/%s\nbundle:   schema v%d\n",
+			fmt.Fprintf(cmd.OutOrStdout(), "hack-wallet-data %s\ncommit:   %s\nbuilt:    %s\ngo:       %s\nplatform: %s/%s\nbundle:   schema v%d\n",
 				v, c, d, runtime.Version(), runtime.GOOS, runtime.GOARCH, bundle.SchemaVersion)
 			return nil
 		},

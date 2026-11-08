@@ -26,10 +26,6 @@ func TestWriteReadAndRejectOverwrite(t *testing.T) {
 	value := New("test", []vault.Record{record}, nil)
 	require.NoError(t, Write(path, value))
 
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	assertOwnerOnly(t, info)
-
 	loaded, err := Read(path)
 	require.NoError(t, err)
 	require.Len(t, loaded.Vaults, 1)

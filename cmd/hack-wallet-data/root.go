@@ -13,28 +13,36 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/log"
 )
 
-// run builds the command tree, executes it, and maps the result to an exit code: 0 success, 1 failure with no
-// valid result, 2 usage error, 3 partial success. It is the single testable seam over the cobra wiring.
+// Exit codes, which scripts rely on.
+const (
+	exitOK      = 0 // complete success
+	exitFailure = 1 // failed with no valid result
+	exitUsage   = 2 // command-line misuse
+	exitPartial = 3 // a valid result beside a failure
+)
+
+// run builds the command tree, executes it, and maps the result to an exit code. It is the single testable seam
+// over the cobra wiring.
 func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	log.SetOutput(stderr)
-	root := newRootCmd(stdin, stdout)
+	root := newRootCmd(stdin)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
 	err := root.ExecuteContext(ctx)
 	if err == nil {
-		return 0
+		return exitOK
 	}
 	if _, ok := errors.AsType[*app.PartialError](err); ok {
 		log.Warnf("%v", err)
-		return 3
+		return exitPartial
 	}
 	log.Errorf("%v", err)
 	if _, ok := errors.AsType[*app.UsageError](err); ok {
-		return 2
+		return exitUsage
 	}
-	return 1
+	return exitFailure
 }
 
 // unknownCommand replaces cobra's own check, whose plain error could only be told apart by its text.
@@ -48,7 +56,9 @@ func unknownCommand(cmd *cobra.Command, args []string) error {
 	return app.Usagef("unknown command %q for %q", args[0], cmd.CommandPath())
 }
 
-func newRootCmd(stdin *os.File, stdout io.Writer) *cobra.Command {
+// newRootCmd builds the command tree. Commands write to cobra's out and err streams, which run sets; only restore
+// reads stdin, whose terminal it needs for the password prompt.
+func newRootCmd(stdin *os.File) *cobra.Command {
 	var verbose bool
 	root := &cobra.Command{
 		Use:   "hack-wallet-data",
@@ -74,9 +84,9 @@ For authorized security research and defensive wallet recovery only.`,
 
 	root.AddCommand(
 		newArchiveCmd(),
-		newInspectCmd(stdout),
-		newRestoreCmd(stdin, stdout),
-		newVersionCmd(stdout),
+		newInspectCmd(),
+		newRestoreCmd(stdin),
+		newVersionCmd(),
 	)
 	return root
 }

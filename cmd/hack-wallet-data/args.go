@@ -1,19 +1,10 @@
 package main
 
 import (
-	"io"
-
 	"github.com/spf13/cobra"
 
 	"github.com/slimwang/hackwalletdata/internal/app"
-	"github.com/slimwang/hackwalletdata/internal/log"
 )
-
-func report(writer io.Writer, summary app.Summary) {
-	if err := app.Report(writer, summary); err != nil {
-		log.Warnf("print summary: %v", err)
-	}
-}
 
 // noArgs rejects any positional argument as a usage error.
 func noArgs(cmd *cobra.Command, args []string) error {

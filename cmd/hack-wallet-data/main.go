@@ -11,8 +11,8 @@ import (
 	"syscall"
 )
 
-// Build information, injected by the justfile and goreleaser through -ldflags;
-// each falls back to the module's build info, then to "dev" (RFC-006 §1.6).
+// Build information, injected by the justfile through -ldflags; each falls back to the module's build info, then to
+// "dev" or "unknown".
 var (
 	ldflagVersion   = ""
 	ldflagCommit    = ""

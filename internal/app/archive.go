@@ -104,7 +104,7 @@ func Archive(ctx context.Context, options ArchiveOptions, toolVersion string) (S
 	if len(records) == 0 {
 		return summary, errors.New("no supported wallet vault was extracted")
 	}
-	if err := bundle.Write(options.Output, bundle.New(toolVersion, records, summary.rows())); err != nil {
+	if err := bundle.Write(options.Output, bundle.New(toolVersion, records, summary.Rows())); err != nil {
 		return summary, err
 	}
 	log.Infof("Archived %d vault(s) to %s", len(records), options.Output)

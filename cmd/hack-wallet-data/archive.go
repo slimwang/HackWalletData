@@ -9,6 +9,8 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/app"
 	"github.com/slimwang/hackwalletdata/internal/browser"
+	"github.com/slimwang/hackwalletdata/internal/log"
+	"github.com/slimwang/hackwalletdata/internal/output"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
@@ -40,7 +42,9 @@ func runArchive(ctx context.Context, stderr io.Writer, flags app.ArchiveFlags) e
 	version, _, _ := versionInfo()
 	summary, err := app.Archive(ctx, options, version)
 	if ctx.Err() == nil && len(summary.Results) > 0 {
-		report(stderr, summary)
+		if printErr := output.WriteSummary(stderr, summary.Rows()); printErr != nil {
+			log.Warnf("print summary: %v", printErr)
+		}
 	}
 	return err
 }
