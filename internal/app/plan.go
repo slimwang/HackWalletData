@@ -6,82 +6,78 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/browser/chromium"
-	"github.com/slimwang/hackwalletdata/internal/snapshot"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// Extraction is plain data, looked up again when it runs, so a Plan prints as it is and compares with DeepEqual.
-type Extraction struct {
-	UserDataDirID browser.UserDataDirID
-	Profile       string // Profile.Name; "" in a result about a whole user data dir
-	Wallet        string // Wallet.Name(); "" in a result about a whole user data dir
+// plan is what archive extracts, one user data dir at a time and in output order, and the results of everything
+// that will not be extracted.
+type plan struct {
+	dirs    []dirPlan
+	skipped []Result
 }
 
-// Plan lists extractions in output order, the storage each one captures, and the selected wallets that cannot run.
-type Plan struct {
-	Dirs        []browser.UserDataDir
-	Files       []snapshot.File
-	Extractions []Extraction
-	Skipped     []Result
+// dirPlan is one user data dir's jobs, which are captured together.
+type dirPlan struct {
+	dir  browser.UserDataDir
+	jobs []job
 }
 
-// NewPlan only stats each selected wallet's storage, so it opens nothing.
-func NewPlan(discovery Discovery, options Options) Plan {
-	plan := Plan{Dirs: discovery.Dirs, Skipped: append([]Result(nil), discovery.Failed...)}
-	for _, dir := range discovery.Dirs {
+// job is one wallet in one profile, and the storage it reads: slash-separated, relative to the user data dir.
+type job struct {
+	profile browser.Profile
+	wallet  wallet.Wallet
+	storage string
+}
+
+// newPlan only stats each selected wallet's storage, so it opens nothing.
+func newPlan(dirs []browser.UserDataDir, failed []Result, wallets []wallet.Wallet) plan {
+	p := plan{skipped: slices.Clone(failed)}
+	for _, dir := range dirs {
+		planned := dirPlan{dir: dir}
 		for _, profile := range dir.Profiles {
-			for _, selected := range options.Wallets {
-				extraction := Extraction{UserDataDirID: dir.ID, Profile: profile.Name, Wallet: selected.Name}
-				file, ok, err := locate(dir, profile, selected)
+			for _, w := range wallets {
+				storage, ok, err := locate(dir, profile, w)
 				switch {
 				case err != nil:
-					plan.Skipped = append(plan.Skipped, Result{Extraction: extraction, Outcome: OutcomeError, Err: err})
+					p.skipped = append(p.skipped, newResult(dir, profile, w, OutcomeError, err))
 				case !ok:
-					plan.Skipped = append(plan.Skipped, Result{Extraction: extraction, Outcome: OutcomeAbsent})
+					p.skipped = append(p.skipped, newResult(dir, profile, w, OutcomeAbsent, nil))
 				default:
-					plan.Extractions = append(plan.Extractions, extraction)
-					plan.Files = append(plan.Files, file)
+					planned.jobs = append(planned.jobs, job{profile: profile, wallet: w, storage: storage})
 				}
 			}
 		}
+		if len(planned.jobs) > 0 {
+			p.dirs = append(p.dirs, planned)
+		}
 	}
-	return plan
+	return p
 }
 
 // errNotLevelDB marks storage that exists but that no wallet extractor could open.
 var errNotLevelDB = errors.New("storage holds no LevelDB files")
 
 // locate is absent when the extension keeps no storage in the profile; storage that cannot be checked is an error.
-func locate(dir browser.UserDataDir, profile browser.Profile, supported wallet.Wallet) (snapshot.File, bool, error) {
-	relativePath, err := storagePath(dir, profile, supported)
+func locate(dir browser.UserDataDir, profile browser.Profile, w wallet.Wallet) (string, bool, error) {
+	relativePath, err := storagePath(dir, profile, w)
 	if err != nil {
-		return snapshot.File{}, false, err
+		return "", false, err
 	}
 	fullPath := filepath.Join(dir.Path, filepath.FromSlash(relativePath))
 	entries, err := os.ReadDir(fullPath)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return snapshot.File{}, false, nil
+		return "", false, nil
 	case err != nil:
-		return snapshot.File{}, false, err
+		return "", false, err
 	case !hasLevelDBFile(entries):
-		return snapshot.File{}, false, fmt.Errorf("%s: %w", fullPath, errNotLevelDB)
+		return "", false, fmt.Errorf("%s: %w", fullPath, errNotLevelDB)
 	}
-	return snapshot.File{UserDataDirID: string(dir.ID), UserDataDirPath: dir.Path, RelativePath: relativePath}, true, nil
-}
-
-// storagePath dispatches on Base, as discover does.
-func storagePath(dir browser.UserDataDir, profile browser.Profile, supported wallet.Wallet) (string, error) {
-	switch dir.Browser.Base {
-	case browser.Chromium:
-		return chromium.StoragePath(profile, supported.ExtensionID, supported.Storage)
-	default:
-		return "", fmt.Errorf("%s: no base package", dir.Browser.Name)
-	}
+	return relativePath, true, nil
 }
 
 func hasLevelDBFile(entries []fs.DirEntry) bool {

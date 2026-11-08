@@ -57,7 +57,7 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	if format != "json" && format != "csv" {
 		return RestoreOptions{}, Usagef("unknown format %q, available: json|csv", flags.Format)
 	}
-	wallets, err := parseWallets(flags.Wallet)
+	wallets, err := selectWallets(flags.Wallet)
 	if err != nil {
 		return RestoreOptions{}, err
 	}
@@ -82,22 +82,22 @@ func Restore(ctx context.Context, path string, options RestoreOptions, candidate
 	}
 
 	targets, failures := parseTargets(records)
-	outcome, err := recovery.Run(ctx, targets, candidates, options.Workers)
+	matches, unrecovered, err := recovery.Run(ctx, targets, candidates, options.Workers)
 	if err != nil {
 		return err
 	}
-	outcome.Failures = append(failures, outcome.Failures...)
-	reportFailures(outcome.Failures)
-	if len(outcome.Matches) == 0 {
+	failures = append(failures, unrecovered...)
+	reportFailures(failures)
+	if len(matches) == 0 {
 		return errors.New("no mnemonic was recovered")
 	}
-	rows := rowsFromMatches(outcome.Matches)
+	rows := rowsFromMatches(matches)
 	if err := writeResults(options.Dir, options.Format, rows); err != nil {
 		return err
 	}
 	log.Infof("wrote %d recovered mnemonic(s) to %s", len(rows), options.Dir)
-	if len(outcome.Failures) > 0 {
-		return Partialf("recovered %d vault(s); %d not recovered", len(outcome.Matches), len(outcome.Failures))
+	if len(failures) > 0 {
+		return Partialf("recovered %d vault(s); %d not recovered", len(matches), len(failures))
 	}
 	return nil
 }
@@ -121,8 +121,8 @@ func parseTargets(records []vault.Record) ([]recovery.Target, []recovery.Failure
 
 func filterVaults(records []vault.Record, wallets []wallet.Wallet) []vault.Record {
 	wanted := make(map[string]bool, len(wallets))
-	for _, supported := range wallets {
-		wanted[supported.Name] = true
+	for _, w := range wallets {
+		wanted[w.Name] = true
 	}
 	var out []vault.Record
 	for _, record := range records {

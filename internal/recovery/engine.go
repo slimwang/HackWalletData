@@ -11,6 +11,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
+// ErrNoCandidateMatched reports a vault every candidate was tried against without unlocking it.
 var ErrNoCandidateMatched = errors.New("no candidate matched")
 
 // Target is one vault to recover: its bundle record and the parsed vault each candidate is tried against.
@@ -26,35 +27,35 @@ type Match struct {
 	Mnemonics []string
 }
 
+// Failure is a vault that was not recovered, and why.
 type Failure struct {
 	Record vault.Record
 	Err    error
 }
 
-type Outcome struct {
-	Matches  []Match
-	Failures []Failure
-}
-
-// Run tries the candidates against each target in turn. workers caps the parallel attempts per vault;
-// 0 or less uses GOMAXPROCS. Its error means ctx stopped the run before every target was tried.
-func Run(ctx context.Context, targets []Target, candidates []string, workers int) (Outcome, error) {
+// Run tries the candidates against each target in turn and returns the vaults it recovered and the ones it did not.
+// workers caps the parallel attempts per vault; 0 or less uses GOMAXPROCS. Its error means ctx stopped the run
+// before every target was tried.
+func Run(ctx context.Context, targets []Target, candidates []string, workers int) ([]Match, []Failure, error) {
 	if workers <= 0 {
 		workers = runtime.GOMAXPROCS(0)
 	}
-	var outcome Outcome
+	var (
+		matches  []Match
+		failures []Failure
+	)
 	for _, target := range targets {
 		match, err := unlock(ctx, target, candidates, workers)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return outcome, fmt.Errorf("recovery stopped: %w", ctxErr)
+			return matches, failures, fmt.Errorf("recovery stopped: %w", ctxErr)
 		}
 		if err != nil {
-			outcome.Failures = append(outcome.Failures, Failure{Record: target.Record, Err: err})
+			failures = append(failures, Failure{Record: target.Record, Err: err})
 			continue
 		}
-		outcome.Matches = append(outcome.Matches, match)
+		matches = append(matches, match)
 	}
-	return outcome, nil
+	return matches, failures, nil
 }
 
 type answer struct {

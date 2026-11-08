@@ -11,7 +11,6 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/snapshot"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
@@ -47,78 +46,108 @@ func newUserDataDir(t *testing.T) string {
 	return base
 }
 
+func chrome(t *testing.T) browser.Browser {
+	t.Helper()
+	b, ok := browser.Lookup("chrome")
+	require.True(t, ok)
+	return b
+}
+
 func chromeDir(t *testing.T, base string, profiles ...string) browser.UserDataDir {
 	t.Helper()
-	chrome, ok := browser.Lookup("chrome")
-	require.True(t, ok)
-	dir := browser.UserDataDir{ID: "chrome", Browser: chrome, Path: base}
+	dir := browser.UserDataDir{Browser: chrome(t), Path: base}
 	for _, name := range profiles {
 		dir.Profiles = append(dir.Profiles, browser.Profile{Name: name, Dir: name})
 	}
 	return dir
 }
 
+// jobNames lists a dir plan's jobs as profile/wallet: storage, since a wallet carries functions DeepEqual cannot compare.
+func jobNames(planned dirPlan) []string {
+	names := make([]string, len(planned.jobs))
+	for i, j := range planned.jobs {
+		names[i] = j.profile.Name + "/" + j.wallet.Name + ": " + j.storage
+	}
+	return names
+}
+
 func TestNewPlan(t *testing.T) {
 	base := newUserDataDir(t)
 	dir := chromeDir(t, base, "Default")
-	failed := dirFailure("edge", errors.New("permission denied"))
+	failed := Result{Browser: "edge", Outcome: OutcomeError, Err: errors.New("permission denied")}
 
-	got := NewPlan(Discovery{Dirs: []browser.UserDataDir{dir}, Failed: []Result{failed}}, Options{Wallets: wallet.All()})
+	got := newPlan([]browser.UserDataDir{dir}, []Result{failed}, wallet.All())
 
-	extraction := func(walletName string) Extraction {
-		return Extraction{UserDataDirID: "chrome", Profile: "Default", Wallet: walletName}
+	require.Len(t, got.dirs, 1)
+	assert.Equal(t, dir, got.dirs[0].dir)
+	assert.Equal(t, []string{
+		"Default/binance: Default/Local Extension Settings/" + binance.ExtensionID,
+		"Default/metamask: Default/Local Extension Settings/" + metamask.ExtensionID,
+	}, jobNames(got.dirs[0]))
+	require.Len(t, got.skipped, 5)
+	require.ErrorIs(t, got.skipped[2].Err, errNotLevelDB)
+	got.skipped[2].Err = nil
+	skipped := func(walletName string, outcome Outcome) Result {
+		return Result{Browser: "chrome", Profile: "Default", Wallet: walletName, Outcome: outcome}
 	}
-	file := func(extensionID string) snapshot.File {
-		return snapshot.File{UserDataDirID: "chrome", UserDataDirPath: base, RelativePath: "Default/Local Extension Settings/" + extensionID}
-	}
-	require.Len(t, got.Skipped, 5)
-	require.ErrorIs(t, got.Skipped[2].Err, errNotLevelDB)
-	got.Skipped[2].Err = nil
-	assert.Equal(t, Plan{
-		Dirs:        []browser.UserDataDir{dir},
-		Files:       []snapshot.File{file(binance.ExtensionID), file(metamask.ExtensionID)},
-		Extractions: []Extraction{extraction("binance"), extraction("metamask")},
-		// The dir failure comes first, then each profile's skipped wallets in registry order.
-		Skipped: []Result{
-			failed,
-			{Extraction: extraction("coinbase"), Outcome: OutcomeAbsent},
-			{Extraction: extraction("okx"), Outcome: OutcomeError},
-			{Extraction: extraction("phantom"), Outcome: OutcomeAbsent},
-			{Extraction: extraction("trust"), Outcome: OutcomeAbsent},
-		},
-	}, got)
+	// The browser failure comes first, then each profile's skipped wallets in registry order.
+	assert.Equal(t, []Result{
+		failed,
+		skipped("coinbase", OutcomeAbsent),
+		skipped("okx", OutcomeError),
+		skipped("phantom", OutcomeAbsent),
+		skipped("trust", OutcomeAbsent),
+	}, got.skipped)
 }
 
 func TestNewPlanPlansOnlySelectedWallets(t *testing.T) {
 	base := newUserDataDir(t)
-	dir := chromeDir(t, base, "Default")
 	selected, ok := wallet.Lookup("metamask")
 	require.True(t, ok)
 
-	got := NewPlan(Discovery{Dirs: []browser.UserDataDir{dir}}, Options{Wallets: []wallet.Wallet{selected}})
+	got := newPlan([]browser.UserDataDir{chromeDir(t, base, "Default")}, nil, []wallet.Wallet{selected})
 
-	assert.Equal(t, []Extraction{{UserDataDirID: "chrome", Profile: "Default", Wallet: "metamask"}}, got.Extractions)
-	assert.Empty(t, got.Skipped)
+	require.Len(t, got.dirs, 1)
+	assert.Equal(t, []string{"Default/metamask: Default/Local Extension Settings/" + metamask.ExtensionID}, jobNames(got.dirs[0]))
+	assert.Empty(t, got.skipped)
+}
+
+func TestNewPlanLeavesOutADirWithNothingToExtract(t *testing.T) {
+	base := newUserDataDir(t)
+	selected, ok := wallet.Lookup("phantom")
+	require.True(t, ok)
+
+	got := newPlan([]browser.UserDataDir{chromeDir(t, base, "Default")}, nil, []wallet.Wallet{selected})
+
+	assert.Empty(t, got.dirs)
+	assert.Equal(t, []Result{{Browser: "chrome", Profile: "Default", Wallet: "phantom", Outcome: OutcomeAbsent}}, got.skipped)
 }
 
 func TestDiscoverDropsProfilesWithoutWalletStorage(t *testing.T) {
 	base := newUserDataDir(t)
 
-	got := Discover(Options{Browser: "chrome", ProfilePath: base})
+	dirs, failed := discover(ArchiveOptions{Browsers: []browser.Browser{chrome(t)}, UserDataDir: base})
 
-	assert.Empty(t, got.Failed)
-	assert.Equal(t, []browser.UserDataDir{chromeDir(t, base, "Default")}, got.Dirs)
+	assert.Empty(t, failed)
+	assert.Equal(t, []browser.UserDataDir{chromeDir(t, base, "Default")}, dirs)
 }
 
 func TestDiscoverReportsAnUnreadableUserDataDir(t *testing.T) {
 	notADir := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
 
-	got := Discover(Options{Browser: "chrome", ProfilePath: notADir})
+	dirs, failed := discover(ArchiveOptions{Browsers: []browser.Browser{chrome(t)}, UserDataDir: notADir})
 
-	assert.Empty(t, got.Dirs)
-	require.Len(t, got.Failed, 1)
-	assert.Equal(t, Extraction{UserDataDirID: "chrome"}, got.Failed[0].Extraction)
-	assert.Equal(t, OutcomeError, got.Failed[0].Outcome)
-	require.Error(t, got.Failed[0].Err)
+	assert.Empty(t, dirs)
+	require.Len(t, failed, 1)
+	assert.Equal(t, "chrome", failed[0].Browser)
+	assert.Empty(t, failed[0].Profile)
+	assert.Equal(t, OutcomeError, failed[0].Outcome)
+	require.Error(t, failed[0].Err)
+}
+
+func TestEngineOfRejectsABrowserWithoutABasePackage(t *testing.T) {
+	_, err := engineOf(browser.Browser{Name: "netscape"})
+
+	require.ErrorContains(t, err, "netscape: no base package")
 }

@@ -23,10 +23,10 @@ type InspectedVault struct {
 
 // InspectReport is the whole-bundle inspect output.
 type InspectReport struct {
-	SchemaVersion int              `json:"schema_version"`
-	ToolVersion   string           `json:"tool_version"`
-	Vaults        []InspectedVault `json:"vaults"`
-	Summary       []bundle.Row     `json:"summary,omitempty"`
+	SchemaVersion int                 `json:"schema_version"`
+	ToolVersion   string              `json:"tool_version"`
+	Vaults        []InspectedVault    `json:"vaults"`
+	Summary       []bundle.SummaryRow `json:"summary,omitempty"`
 }
 
 // JSON renders the report as indented JSON with a trailing newline.
@@ -75,9 +75,9 @@ func Inspect(path string) (InspectReport, error) {
 
 // parseVault finds the record's wallet in this build and parses its raw vault.
 func parseVault(record vault.Record) (vault.Encrypted, error) {
-	supported, ok := wallet.Lookup(record.Wallet)
+	w, ok := wallet.Lookup(record.Wallet)
 	if !ok {
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}
-	return supported.Parse(record.RawVault)
+	return w.Parse(record.RawVault)
 }

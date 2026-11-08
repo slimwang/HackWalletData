@@ -1,42 +1,39 @@
 package app
 
 import (
-	"fmt"
-
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/browser/chromium"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// Discovery holds an error result per browser whose data could not be read, so it is reported, not taken as absence.
-type Discovery struct {
-	Dirs   []browser.UserDataDir
-	Failed []Result
-}
-
-// Discover applies -p only when one browser is named.
-func Discover(options Options) Discovery {
-	var discovery Discovery
-	for _, supportedBrowser := range browser.Supported() {
-		if options.Browser != allBrowsers && supportedBrowser.Name != options.Browser {
-			continue
-		}
-		var discoverOptions browser.DiscoverOptions
-		if options.Browser != allBrowsers {
-			discoverOptions.ProfilePath = options.ProfilePath
-		}
-		dirs, err := discover(supportedBrowser, discoverOptions)
-		discovery.Dirs = append(discovery.Dirs, withWalletStorage(dirs)...)
+// discover finds each selected browser's user data dir, keeping only the profiles where a supported wallet keeps
+// storage. A browser whose data cannot be read becomes an error result, so it is reported rather than taken as
+// absent.
+func discover(options ArchiveOptions) ([]browser.UserDataDir, []Result) {
+	var (
+		dirs   []browser.UserDataDir
+		failed []Result
+	)
+	for _, b := range options.Browsers {
+		found, err := discoverBrowser(b, options.UserDataDir)
+		dirs = append(dirs, withWalletStorage(found)...)
 		if err != nil {
-			discovery.Failed = append(discovery.Failed, dirFailure(browser.UserDataDirID(supportedBrowser.Name), err))
+			failed = append(failed, Result{Browser: b.Name, Outcome: OutcomeError, Err: err})
 		}
 	}
-	return discovery
+	return dirs, failed
+}
+
+func discoverBrowser(b browser.Browser, userDataDir string) ([]browser.UserDataDir, error) {
+	e, err := engineOf(b)
+	if err != nil {
+		return nil, err
+	}
+	return e.discover(b, userDataDir)
 }
 
 // withWalletStorage drops profiles where no supported wallet keeps storage, but keeps unreadable ones.
 func withWalletStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
-	var out []browser.UserDataDir
+	var kept []browser.UserDataDir
 	for _, dir := range dirs {
 		var profiles []browser.Profile
 		for _, profile := range dir.Profiles {
@@ -46,27 +43,17 @@ func withWalletStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
 		}
 		if len(profiles) > 0 {
 			dir.Profiles = profiles
-			out = append(out, dir)
+			kept = append(kept, dir)
 		}
 	}
-	return out
+	return kept
 }
 
 func hasWalletStorage(dir browser.UserDataDir, profile browser.Profile) bool {
-	for _, supported := range wallet.All() {
-		if _, ok, err := locate(dir, profile, supported); ok || err != nil {
+	for _, w := range wallet.All() {
+		if _, ok, err := locate(dir, profile, w); ok || err != nil {
 			return true
 		}
 	}
 	return false
-}
-
-// discover dispatches on Base here, not in browser, because the base packages import browser.
-func discover(supportedBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
-	switch supportedBrowser.Base {
-	case browser.Chromium:
-		return chromium.Discover(supportedBrowser, options)
-	default:
-		return nil, fmt.Errorf("%s: no base package", supportedBrowser.Name)
-	}
 }

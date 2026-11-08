@@ -10,17 +10,17 @@ import (
 )
 
 func TestReport(t *testing.T) {
-	extraction := func(walletName string) Extraction {
-		return Extraction{UserDataDirID: "chrome", Profile: "Default", Wallet: walletName}
+	result := func(walletName string, outcome Outcome, vaults int) Result {
+		return Result{Browser: "chrome", Profile: "Default", Wallet: walletName, Outcome: outcome, Vaults: vaults}
 	}
+	partial := result("trust", OutcomePartial, 1)
+	partial.Skipped = []error{errors.New(`StoredKey "x" is not valid JSON`), errors.New(`StoredKey "y" is not valid JSON`)}
 	var buffer bytes.Buffer
 	require.NoError(t, Report(&buffer, Summary{Results: []Result{
-		dirFailure("chrome", errors.New("permission denied")),
-		{Extraction: extraction("metamask"), Outcome: OutcomeOK, Count: 1},
-		{Extraction: extraction("trust"), Outcome: OutcomePartial, Count: 1, Skipped: []error{
-			errors.New(`StoredKey "x" is not valid JSON`), errors.New(`StoredKey "y" is not valid JSON`),
-		}},
-		{Extraction: extraction("phantom"), Outcome: OutcomeAbsent},
+		{Browser: "chrome", Outcome: OutcomeError, Err: errors.New("permission denied")},
+		result("metamask", OutcomeOK, 1),
+		partial,
+		result("phantom", OutcomeAbsent, 0),
 	}}))
 	assert.Equal(t, ""+
 		"Browser  Profile  Wallet    Result   Vaults  Detail\n"+
@@ -32,5 +32,4 @@ func TestReport(t *testing.T) {
 
 func TestOutcomeStringNamesTheUnsetZeroValue(t *testing.T) {
 	assert.Equal(t, "unset", Outcome(0).String())
-	assert.Equal(t, "unsupported", OutcomeUnsupported.String())
 }

@@ -18,7 +18,7 @@ func Report(writer io.Writer, summary Summary) error {
 		if result.Wallet != "" {
 			walletName = result.Wallet
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n", result.UserDataDirID, profile, walletName, result.Outcome, result.Count, detail(result))
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n", result.Browser, profile, walletName, result.Outcome, result.Vaults, detail(result))
 	}
 	return table.Flush()
 }

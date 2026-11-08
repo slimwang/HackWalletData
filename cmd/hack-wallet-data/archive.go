@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"strings"
 
@@ -14,7 +13,7 @@ import (
 )
 
 func newArchiveCmd() *cobra.Command {
-	var flags app.Flags
+	var flags app.ArchiveFlags
 	cmd := &cobra.Command{
 		Use:   "archive",
 		Short: "Collect located wallet vaults into one .hwd bundle",
@@ -33,21 +32,14 @@ func newArchiveCmd() *cobra.Command {
 	return cmd
 }
 
-func runArchive(ctx context.Context, stderr io.Writer, flags app.Flags) error {
-	options, err := app.Validate(flags)
+func runArchive(ctx context.Context, stderr io.Writer, flags app.ArchiveFlags) error {
+	options, err := app.ValidateArchive(flags)
 	if err != nil {
 		return err
 	}
-	discovery := app.Discover(options)
-	if len(discovery.Dirs) == 0 {
-		if len(discovery.Failed) > 0 {
-			report(stderr, app.Summary{Results: discovery.Failed})
-		}
-		return errors.New("no wallet extension storage found")
-	}
 	version, _, _ := versionInfo()
-	summary, err := app.Execute(ctx, app.NewPlan(discovery, options), options, version)
-	if ctx.Err() == nil {
+	summary, err := app.Archive(ctx, options, version)
+	if ctx.Err() == nil && len(summary.Results) > 0 {
 		report(stderr, summary)
 	}
 	return err

@@ -29,14 +29,11 @@ func TestCaptureCopiesOpenLevelDBWithoutModifyingSource(t *testing.T) {
 	defer db.Close()
 
 	before := readDirectory(t, source)
-	snapshotDir, err := Temp()
+	copies, err := Capture(context.Background(), base, []string{storagePath})
 	require.NoError(t, err)
-	defer func() { assert.NoError(t, snapshotDir.Close()) }()
-	require.NoError(t, snapshotDir.Capture(context.Background(), []File{
-		{UserDataDirID: "chrome", UserDataDirPath: base, RelativePath: storagePath},
-	}))
+	defer func() { assert.NoError(t, copies.Close()) }()
 
-	copied, err := snapshotDir.Snapshot("chrome").Path(storagePath)
+	copied, err := copies.Path(storagePath)
 	require.NoError(t, err)
 	_, err = os.Stat(filepath.Join(copied, "LOCK"))
 	require.ErrorIs(t, err, fs.ErrNotExist, "LOCK must not be copied")
@@ -51,71 +48,56 @@ func TestCaptureCopiesOpenLevelDBWithoutModifyingSource(t *testing.T) {
 func TestCloseRemovesEveryCopy(t *testing.T) {
 	base := t.TempDir()
 	writeLevelDBMarker(t, filepath.Join(base, filepath.FromSlash(storagePath)))
-	snapshotDir, err := Temp()
+	copies, err := Capture(context.Background(), base, []string{storagePath})
 	require.NoError(t, err)
-	require.NoError(t, snapshotDir.Capture(context.Background(), []File{
-		{UserDataDirID: "chrome", UserDataDirPath: base, RelativePath: storagePath},
-	}))
 
-	require.NoError(t, snapshotDir.Close())
-	_, err = os.Stat(snapshotDir.path)
+	require.NoError(t, copies.Close())
+	_, err = os.Stat(copies.path)
 	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 // A storage dir gone since planning reads as never captured, which the pipeline takes as absent, not an error.
-func TestPathReportsAFileGoneBeforeCapture(t *testing.T) {
-	snapshotDir, err := Temp()
+func TestPathReportsAPathGoneBeforeCapture(t *testing.T) {
+	copies, err := Capture(context.Background(), t.TempDir(), []string{storagePath})
 	require.NoError(t, err)
-	defer func() { assert.NoError(t, snapshotDir.Close()) }()
-	require.NoError(t, snapshotDir.Capture(context.Background(), []File{
-		{UserDataDirID: "chrome", UserDataDirPath: t.TempDir(), RelativePath: storagePath},
-	}))
+	defer func() { assert.NoError(t, copies.Close()) }()
 
-	_, err = snapshotDir.Snapshot("chrome").Path(storagePath)
+	_, err = copies.Path(storagePath)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	_, err = copies.Path("Default/never-planned")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 func TestPathReportsTheCopyFailureAndKeepsNoPartialCopy(t *testing.T) {
 	base := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(base, filepath.FromSlash(storagePath)), 0o700))
-	snapshotDir, err := Temp()
+	copies, err := Capture(context.Background(), base, []string{storagePath})
 	require.NoError(t, err)
-	defer func() { assert.NoError(t, snapshotDir.Close()) }()
-	require.NoError(t, snapshotDir.Capture(context.Background(), []File{
-		{UserDataDirID: "chrome", UserDataDirPath: base, RelativePath: storagePath},
-	}))
+	defer func() { assert.NoError(t, copies.Close()) }()
 
-	_, err = snapshotDir.Snapshot("chrome").Path(storagePath)
+	_, err = copies.Path(storagePath)
 	require.EqualError(t, err, "no LevelDB files found")
-	_, err = os.Stat(filepath.Join(snapshotDir.path, "chrome", filepath.FromSlash(storagePath)))
+	_, err = os.Stat(filepath.Join(copies.path, filepath.FromSlash(storagePath)))
 	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 func TestCaptureStopsWhenCanceled(t *testing.T) {
-	snapshotDir, err := Temp()
-	require.NoError(t, err)
-	defer func() { assert.NoError(t, snapshotDir.Close()) }()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	err = snapshotDir.Capture(ctx, []File{{UserDataDirID: "chrome", UserDataDirPath: t.TempDir(), RelativePath: storagePath}})
+	_, err := Capture(ctx, t.TempDir(), []string{storagePath})
+
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-func TestLocalPathStaysInsideItsUserDataDir(t *testing.T) {
-	for _, testCase := range []struct{ id, relativePath string }{
-		{"chrome", "../edge/Default"},
-		{"chrome", "/etc"},
-		{"..", "Default"},
-		{"chrome/x", "Default"},
-		{"chrome", ""},
-	} {
-		_, err := localPath(testCase.id, testCase.relativePath)
-		require.Errorf(t, err, "%q in %q", testCase.relativePath, testCase.id)
+func TestLocalPathStaysInsideTheSnapshot(t *testing.T) {
+	for _, relativePath := range []string{"../edge/Default", "/etc", "", "Default/../../x"} {
+		_, err := localPath(relativePath)
+		require.Errorf(t, err, "%q", relativePath)
 	}
-	got, err := localPath("chrome", storagePath)
+	got, err := localPath("Default/./Local Extension Settings/../Local Extension Settings/extension-id")
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join("chrome", filepath.FromSlash(storagePath)), got)
+	assert.Equal(t, filepath.FromSlash(storagePath), got, "every spelling of a path is one path")
 }
 
 // Chrome stays open during collection, so a directory it is still writing to
@@ -160,7 +142,7 @@ func TestCopySucceedsOnStableSource(t *testing.T) {
 	source := t.TempDir()
 	writeLevelDBMarker(t, source)
 	destination := filepath.Join(t.TempDir(), "copy")
-	require.NoError(t, Copy(source, destination))
+	require.NoError(t, copyDir(source, destination))
 	_, err := os.Stat(filepath.Join(destination, "CURRENT"))
 	assert.NoError(t, err)
 }

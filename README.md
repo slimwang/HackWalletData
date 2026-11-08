@@ -151,8 +151,8 @@ Each wallet exposes a stable format tag, surfaced by `inspect`:
 
 ```text
 Collection (archive):
-Validate -> Discover -> NewPlan -> Execute -> Report
-                                   snapshot -> Wallet.Extract -> vault.Record -> .hwd
+ValidateArchive -> Archive: discover -> plan -> capture -> extract -> bundle -> summary
+                                               snapshot -> Wallet.Extract -> vault.Record -> .hwd
 
 Recovery (restore):
 .hwd -> Wallet.Parse, once per vault -> vault.Encrypted.Unlock(candidate) -> checksum-valid mnemonic
@@ -160,7 +160,7 @@ Recovery (restore):
 
 - `internal/vault` defines the shared vocabulary every other package speaks: the `vault.Record` a bundle holds, the `vault.Encrypted` interface a parsed vault satisfies (`Describe` reports it as a `vault.Description` of layers, key derivations, and ciphers; `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
 - `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles and knows where each wallet extension keeps its storage, without copying, parsing, or decrypting anything.
-- `internal/snapshot` copies each planned LevelDB directory into a private temporary directory, retrying while the browser writes to it, and removes the copies once that browser's extractions are done.
+- `internal/snapshot` copies one user data dir's planned LevelDB directories into a private temporary directory, retrying while the browser writes to them, and removes the copies once that dir's extractions are done.
 - `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its records by.
 - `internal/wallet` is the registry and the single place a new wallet is registered; the CLI never names a wallet directly. Like the browser table, it is one row per wallet, assembled from that wallet package's name, extension ID, storage kind, and format, and its two functions: `Extract` reads raw vaults from an opened storage copy, and `Parse` turns one into a `vault.Encrypted`.
 - Each wallet package owns its storage keys, vault format, and decryption, and never refers to another wallet: `metamask`, `binance`, `okx` (with device-factor capture), `phantom` (master key and seed, two layers), `trust` (vault, wallet lists, and Wallet Core StoredKeys), and `coinbase` (IndexedDB record and V8 value parsing).
@@ -168,7 +168,7 @@ Recovery (restore):
 - Wallet packages parse third-party extension data with `encoding/json`, whose lenient semantics match what extensions write; the bundle, this tool's own format, is read strictly with `encoding/json/v2`. The two meet at `jsontext.Value`, the raw vault, and `.golangci.yml` keeps each side to its package.
 - `internal/mnemonic` normalizes, checksum-validates, and deduplicates the phrases every wallet recovers.
 - `internal/bundle` owns `.hwd` validation and writing; `internal/recovery` tries candidates against each parsed vault in parallel, stopping at the first match or at Ctrl-C.
-- `internal/app` runs the pipeline behind every command; `cmd/hack-wallet-data` only binds flags, renders output, and maps errors to exit codes.
+- `internal/app` runs the pipeline behind every command: `Archive` discovers, plans, captures, extracts, and writes the bundle in one call, as `Inspect` and `Restore` do for theirs. A browser's base package (`chromium`) is wired in at one table, so adding one never touches the pipeline's stages. `cmd/hack-wallet-data` only binds flags, renders output, and maps errors to exit codes.
 - `internal/wallet/wallettest` builds the synthetic storage and vaults the wallet tests read.
 
 ## Exit codes

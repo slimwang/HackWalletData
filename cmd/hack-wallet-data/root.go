@@ -26,12 +26,12 @@ func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.W
 	if err == nil {
 		return 0
 	}
-	if _, ok := errors.AsType[app.PartialError](err); ok {
+	if _, ok := errors.AsType[*app.PartialError](err); ok {
 		log.Warnf("%v", err)
 		return 3
 	}
 	log.Errorf("%v", err)
-	if _, ok := errors.AsType[app.UsageError](err); ok {
+	if _, ok := errors.AsType[*app.UsageError](err); ok {
 		return 2
 	}
 	return 1

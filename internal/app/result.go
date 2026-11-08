@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/bundle"
+	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
 // Outcome is how one extraction ended. It starts at 1, so a result whose outcome was never set does not read as ok.
@@ -12,7 +13,6 @@ const (
 	OutcomeOK Outcome = iota + 1
 	OutcomePartial
 	OutcomeAbsent
-	OutcomeUnsupported
 	OutcomeError
 )
 
@@ -24,8 +24,6 @@ func (o Outcome) String() string {
 		return "partial"
 	case OutcomeAbsent:
 		return "absent"
-	case OutcomeUnsupported:
-		return "unsupported"
 	case OutcomeError:
 		return "error"
 	default:
@@ -33,16 +31,24 @@ func (o Outcome) String() string {
 	}
 }
 
-// Result is one extraction's outcome, or a failure of a whole user data dir when Profile and Wallet are empty.
+// Result is how one wallet's extraction from one profile ended, or why a whole browser's data could not be read
+// when Profile and Wallet are empty.
 type Result struct {
-	Extraction
+	Browser string
+	Profile string
+	Wallet  string
 	Outcome Outcome
-	Count   int     // vaults extracted
+	Vaults  int     // vaults extracted
 	Skipped []error // records the extractor found but could not read
 	Err     error   // why the extraction failed, or why storage that is present held no vault
 }
 
-// Summary is every result of a run, in output order: what never ran first, then each user data dir's extractions.
+func newResult(dir browser.UserDataDir, profile browser.Profile, w wallet.Wallet, outcome Outcome, err error) Result {
+	return Result{Browser: dir.Browser.Name, Profile: profile.Name, Wallet: w.Name, Outcome: outcome, Err: err}
+}
+
+// Summary is every result of a run, in output order: what was never extracted first, then each user data dir's
+// extractions.
 type Summary struct {
 	Results []Result
 }
@@ -59,15 +65,15 @@ func (s Summary) failures() int {
 }
 
 // rows is the summary as the bundle keeps it: the one place its errors become text.
-func (s Summary) rows() []bundle.Row {
-	rows := make([]bundle.Row, len(s.Results))
+func (s Summary) rows() []bundle.SummaryRow {
+	rows := make([]bundle.SummaryRow, len(s.Results))
 	for i, result := range s.Results {
-		rows[i] = bundle.Row{
-			Browser: string(result.UserDataDirID),
+		rows[i] = bundle.SummaryRow{
+			Browser: result.Browser,
 			Profile: result.Profile,
 			Wallet:  result.Wallet,
 			Outcome: result.Outcome.String(),
-			Vaults:  result.Count,
+			Vaults:  result.Vaults,
 		}
 		if result.Err != nil {
 			rows[i].Detail = result.Err.Error()
@@ -77,8 +83,4 @@ func (s Summary) rows() []bundle.Row {
 		}
 	}
 	return rows
-}
-
-func dirFailure(id browser.UserDataDirID, err error) Result {
-	return Result{UserDataDirID: id, Outcome: OutcomeError, Err: err}
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/syndtr/goleveldb/leveldb/opt"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/indexeddb"
 	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/snapshot"
@@ -20,109 +19,82 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// Execute handles one user data dir at a time, so at most one dir's copies are on disk, then writes the bundle
-// with the summary of every result. Its error means no bundle was written, or is a PartialError when an extraction
-// failed beside the bundle.
-func Execute(ctx context.Context, plan Plan, options Options, toolVersion string) (Summary, error) {
-	var r runner
-	err := r.run(ctx, plan)
-	summary := Summary{Results: r.results}
-	if err != nil {
-		return summary, err
-	}
-	if len(r.vaults) == 0 {
-		return summary, errors.New("no supported wallet vault was extracted")
-	}
-	if err := bundle.Write(options.Output, bundle.New(toolVersion, r.vaults, summary.rows())); err != nil {
-		return summary, err
-	}
-	log.Infof("Archived %d vault(s) to %s", len(r.vaults), options.Output)
-	if failures := summary.failures(); failures > 0 {
-		return summary, Partialf("%d extraction(s) failed or partial; see the summary", failures)
-	}
-	return summary, nil
-}
-
-// runner is what one run hands the bundle: its results, in output order, and the vaults they extracted.
-type runner struct {
-	results []Result
-	vaults  []vault.Record
-}
-
-func (r *runner) run(ctx context.Context, plan Plan) error {
-	r.results = append(r.results, plan.Skipped...)
-	for _, dir := range plan.Dirs {
+// execute runs the plan one user data dir at a time, so at most one dir's copies are on disk, and returns every
+// result with the vaults extracted. Its error means ctx stopped the run.
+func execute(ctx context.Context, p plan) (Summary, []vault.Record, error) {
+	summary := Summary{Results: slices.Clone(p.skipped)}
+	var records []vault.Record
+	for _, planned := range p.dirs {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("run stopped: %w", err)
+			return summary, records, fmt.Errorf("run stopped: %w", err)
 		}
-		if err := r.runDir(ctx, dir, plan); err != nil {
-			return err
+		results, extracted, err := executeDir(ctx, planned)
+		summary.Results = append(summary.Results, results...)
+		records = append(records, extracted...)
+		if err != nil {
+			return summary, records, err
 		}
 	}
-	return nil
+	return summary, records, nil
 }
 
-func (r *runner) runDir(ctx context.Context, dir browser.UserDataDir, plan Plan) error {
-	extractions := extractionsOf(plan, dir.ID)
-	if len(extractions) == 0 {
-		return nil
+// executeDir captures one user data dir's planned storage, then extracts each job from the copies.
+func executeDir(ctx context.Context, planned dirPlan) ([]Result, []vault.Record, error) {
+	log.Infof("Extracting %s...", planned.dir.Browser.DisplayName)
+	paths := make([]string, len(planned.jobs))
+	for i, j := range planned.jobs {
+		paths[i] = j.storage
 	}
-	log.Infof("Extracting %s...", dir.Browser.DisplayName)
-
-	snapshotDir, err := snapshot.Temp()
+	copies, err := snapshot.Capture(ctx, planned.dir.Path, paths)
 	if err != nil {
-		r.failAll(extractions, err)
-		return nil
-	}
-	defer closeSnapshot(snapshotDir)
-	if err := snapshotDir.Capture(ctx, filesOf(plan, dir.ID)); err != nil {
 		if ctx.Err() != nil {
-			return err
+			return nil, nil, err
 		}
-		r.failAll(extractions, err)
-		return nil
+		return failAll(planned, err), nil, nil
 	}
-	dirSnapshot := snapshotDir.Snapshot(string(dir.ID))
+	defer closeCopies(copies)
 
-	profiles := make(map[string]browser.Profile, len(dir.Profiles))
-	for _, profile := range dir.Profiles {
-		profiles[profile.Name] = profile
-	}
-	for _, extraction := range extractions {
+	var (
+		results []Result
+		records []vault.Record
+	)
+	for _, j := range planned.jobs {
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("run stopped: %w", err)
+			return results, records, fmt.Errorf("run stopped: %w", err)
 		}
-		r.results = append(r.results, r.extract(dirSnapshot, dir, profiles[extraction.Profile], extraction))
+		result, extracted := extract(copies, planned.dir, j)
+		results = append(results, result)
+		records = append(records, extracted...)
 	}
-	return nil
+	return results, records, nil
 }
 
-// extract treats storage gone since planning as absent, as a missing extension is.
-func (r *runner) extract(dirSnapshot snapshot.Snapshot, dir browser.UserDataDir, profile browser.Profile, extraction Extraction) Result {
-	supported, ok := wallet.Lookup(extraction.Wallet)
-	if !ok {
-		return Result{Extraction: extraction, Outcome: OutcomeUnsupported}
-	}
-	levelDBDir, err := capturedStorage(dirSnapshot, dir, profile, supported)
+// extract reads one job's captured storage; storage gone since planning is absent, as a missing extension is.
+func extract(copies *snapshot.Dir, dir browser.UserDataDir, j job) (Result, []vault.Record) {
+	result := newResult(dir, j.profile, j.wallet, 0, nil)
+	levelDBDir, err := copies.Path(j.storage)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return Result{Extraction: extraction, Outcome: OutcomeAbsent}
+		result.Outcome = OutcomeAbsent
+		return result, nil
 	case err != nil:
-		return Result{Extraction: extraction, Outcome: OutcomeError, Err: fmt.Errorf("copy storage: %w", err)}
+		result.Outcome, result.Err = OutcomeError, fmt.Errorf("copy storage: %w", err)
+		return result, nil
 	}
-	raws, skipped, err := readStorage(levelDBDir, supported)
+	raws, skipped, err := readStorage(levelDBDir, j.wallet)
 	var records []vault.Record
 	if err == nil {
-		records, err = newRecords(supported, dir.Browser.Name, profile.Name, raws)
+		records, err = newRecords(dir.Browser.Name, j.profile.Name, j.wallet, raws)
 	}
-	r.vaults = append(r.vaults, records...)
-	return extractionResult(extraction, len(records), skipped, err)
+	result.Vaults, result.Skipped = len(records), skipped
+	result.Outcome, result.Err = outcomeOf(len(records), skipped, err)
+	return result, records
 }
 
 // readStorage opens the captured copy read-only, in the key order its storage kind needs, and extracts from it.
-func readStorage(levelDBDir string, supported wallet.Wallet) ([]jsontext.Value, []error, error) {
+func readStorage(levelDBDir string, w wallet.Wallet) ([]jsontext.Value, []error, error) {
 	options := &opt.Options{ReadOnly: true, ErrorIfMissing: true}
-	if supported.Storage == browser.IndexedDB {
+	if w.Storage == browser.IndexedDB {
 		options.Comparer = indexeddb.Comparer{}
 	}
 	db, err := leveldb.OpenFile(levelDBDir, options)
@@ -130,15 +102,15 @@ func readStorage(levelDBDir string, supported wallet.Wallet) ([]jsontext.Value, 
 		return nil, nil, fmt.Errorf("open storage copy: %w", err)
 	}
 	defer db.Close()
-	return supported.Extract(db)
+	return w.Extract(db)
 }
 
 // newRecords keeps one record per distinct vault, as an extension can hold the same vault under two keys.
-func newRecords(supported wallet.Wallet, browserName, profileName string, raws []jsontext.Value) ([]vault.Record, error) {
+func newRecords(browserName, profileName string, w wallet.Wallet, raws []jsontext.Value) ([]vault.Record, error) {
 	var records []vault.Record
 	for _, raw := range raws {
 		record, err := vault.NewRecord(vault.Record{
-			Wallet: supported.Name, Browser: browserName, Profile: profileName, Format: supported.Format, RawVault: raw,
+			Wallet: w.Name, Browser: browserName, Profile: profileName, Format: w.Format, RawVault: raw,
 		})
 		if err != nil {
 			return nil, err
@@ -150,61 +122,33 @@ func newRecords(supported wallet.Wallet, browserName, profileName string, raws [
 	return records, nil
 }
 
-func capturedStorage(dirSnapshot snapshot.Snapshot, dir browser.UserDataDir, profile browser.Profile, supported wallet.Wallet) (string, error) {
-	relativePath, err := storagePath(dir, profile, supported)
-	if err != nil {
-		return "", err
-	}
-	return dirSnapshot.Path(relativePath)
-}
-
-// extractionResult reads storage without a vault as absent, skipped records alone as an error, and skipped
-// records beside vaults as partial.
-func extractionResult(extraction Extraction, count int, skipped []error, err error) Result {
-	result := Result{Extraction: extraction, Count: count, Skipped: skipped}
+// outcomeOf reads storage without a vault as absent, skipped records alone as an error, and skipped records beside
+// vaults as partial. It returns the error the result keeps.
+func outcomeOf(vaults int, skipped []error, err error) (Outcome, error) {
 	switch {
 	case errors.Is(err, vault.ErrNotFound) && len(skipped) == 0:
-		result.Outcome, result.Err = OutcomeAbsent, err
+		return OutcomeAbsent, err
 	case err != nil:
-		result.Outcome, result.Err = OutcomeError, err
-	case len(skipped) > 0 && count == 0:
-		result.Outcome, result.Err = OutcomeError, skipped[0]
+		return OutcomeError, err
+	case len(skipped) > 0 && vaults == 0:
+		return OutcomeError, skipped[0]
 	case len(skipped) > 0:
-		result.Outcome = OutcomePartial
+		return OutcomePartial, nil
 	default:
-		result.Outcome = OutcomeOK
-	}
-	return result
-}
-
-func (r *runner) failAll(extractions []Extraction, err error) {
-	for _, extraction := range extractions {
-		r.results = append(r.results, Result{Extraction: extraction, Outcome: OutcomeError, Err: err})
+		return OutcomeOK, nil
 	}
 }
 
-func extractionsOf(plan Plan, id browser.UserDataDirID) []Extraction {
-	var out []Extraction
-	for _, extraction := range plan.Extractions {
-		if extraction.UserDataDirID == id {
-			out = append(out, extraction)
-		}
+func failAll(planned dirPlan, err error) []Result {
+	results := make([]Result, len(planned.jobs))
+	for i, j := range planned.jobs {
+		results[i] = newResult(planned.dir, j.profile, j.wallet, OutcomeError, err)
 	}
-	return out
+	return results
 }
 
-func filesOf(plan Plan, id browser.UserDataDirID) []snapshot.File {
-	var out []snapshot.File
-	for _, file := range plan.Files {
-		if file.UserDataDirID == string(id) {
-			out = append(out, file)
-		}
-	}
-	return out
-}
-
-func closeSnapshot(snapshotDir *snapshot.Dir) {
-	if err := snapshotDir.Close(); err != nil {
+func closeCopies(copies *snapshot.Dir) {
+	if err := copies.Close(); err != nil {
 		log.Warnf("%v", err)
 	}
 }

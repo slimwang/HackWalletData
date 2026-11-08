@@ -23,12 +23,12 @@ type Bundle struct {
 	ToolVersion   string         `json:"tool_version"`
 	CreatedAt     time.Time      `json:"created_at"`
 	Vaults        []vault.Record `json:"vaults"`
-	Summary       []Row          `json:"summary,omitempty"`
+	Summary       []SummaryRow   `json:"summary,omitempty"`
 }
 
-// Row is one line of the archive summary, kept so whoever restores the bundle sees what collection missed.
+// SummaryRow is one line of the archive summary, kept so whoever restores the bundle sees what collection missed.
 // Detail and Skipped are the text of the errors archive saw: a bundle carries messages, not Go errors.
-type Row struct {
+type SummaryRow struct {
 	Browser string   `json:"browser"`
 	Profile string   `json:"profile,omitempty"`
 	Wallet  string   `json:"wallet,omitempty"`
@@ -39,7 +39,7 @@ type Row struct {
 }
 
 // New stamps a bundle of vaults and the archive summary with this build's schema and tool version.
-func New(toolVersion string, vaults []vault.Record, summary []Row) Bundle {
+func New(toolVersion string, vaults []vault.Record, summary []SummaryRow) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
 		ToolVersion:   toolVersion,

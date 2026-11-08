@@ -57,7 +57,7 @@ func TestReadRejectsTamperedRawVault(t *testing.T) {
 func TestWriteKeepsTheSummary(t *testing.T) {
 	record, err := vault.NewRecord(testRecord([]byte(`{"data":"abc"}`)))
 	require.NoError(t, err)
-	summary := []Row{
+	summary := []SummaryRow{
 		{Browser: "chrome", Profile: "Default", Wallet: "test-wallet", Outcome: "ok", Vaults: 1},
 		{Browser: "chrome", Profile: "Default", Wallet: "other", Outcome: "error", Detail: "copy storage: permission denied"},
 	}

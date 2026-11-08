@@ -20,26 +20,25 @@ const (
 	indexedDBDir              = "IndexedDB"
 )
 
-// Discover reads -p's user data dir when given, else the browser's default one, which is absent when not installed.
-func Discover(chromiumBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
-	dirPath := options.ProfilePath
+// Discover reads the user data dir at userDataDir when given, else b's default one, which is absent when b is not
+// installed. A dir the operator named must exist.
+func Discover(b browser.Browser, userDataDir string) ([]browser.UserDataDir, error) {
+	dirPath := userDataDir
 	if dirPath == "" {
-		defaultPath, err := chromiumBrowser.DefaultUserDataDir()
+		defaultPath, err := b.DefaultUserDataDir()
 		if err != nil {
 			return nil, err
 		}
 		dirPath = defaultPath
 	}
 	profiles, err := discoverProfiles(dirPath)
-	if errors.Is(err, fs.ErrNotExist) && options.ProfilePath == "" {
+	if errors.Is(err, fs.ErrNotExist) && userDataDir == "" {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dirPath, err)
 	}
-	return []browser.UserDataDir{{
-		ID: browser.UserDataDirID(chromiumBrowser.Name), Browser: chromiumBrowser, Path: dirPath, Profiles: profiles,
-	}}, nil
+	return []browser.UserDataDir{{Browser: b, Path: dirPath, Profiles: profiles}}, nil
 }
 
 func discoverProfiles(dirPath string) ([]browser.Profile, error) {

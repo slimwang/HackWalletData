@@ -23,16 +23,16 @@ type fileState struct {
 	ModTime time.Time
 }
 
-// Copy copies a LevelDB directory that the browser may be writing to, retrying
+// copyDir copies a LevelDB directory that the browser may be writing to, retrying
 // while the source keeps changing underneath it. LOCK is never copied.
-func Copy(source, destination string) error {
+func copyDir(source, destination string) error {
 	return retryWhileSourceChanges(func(attempt int) error {
 		if attempt > 0 {
 			if err := os.RemoveAll(destination); err != nil {
 				return err
 			}
 		}
-		return copyDirectoryOnce(source, destination)
+		return copyDirOnce(source, destination)
 	})
 }
 
@@ -51,7 +51,7 @@ func retryWhileSourceChanges(attempt func(int) error) error {
 	return err
 }
 
-func copyDirectoryOnce(source, destination string) error {
+func copyDirOnce(source, destination string) error {
 	before, err := readFileStates(source)
 	if err != nil {
 		return err
