@@ -50,7 +50,7 @@ type secret struct {
 	iv        []byte
 }
 
-// vault holds the secrets in account order, so recovery yields phrases in a stable order.
+// parsedVault holds the secrets in account order, so recovery yields phrases in a stable order.
 type parsedVault struct {
 	secrets []secret
 }
@@ -66,7 +66,7 @@ type inspection struct {
 	IVBytes          int    `json:"iv_bytes"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
+func parse(raw []byte) (parsedVault, error) {
 	var stored envelope
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)

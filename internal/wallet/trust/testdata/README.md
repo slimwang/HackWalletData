@@ -1,6 +1,6 @@
-# testdata
+# Trust Wallet test data
 
-Fixtures captured from real wallet profiles, kept so a behaviour that only
+Fixtures captured from real Trust Wallet profiles, kept so a behaviour that only
 appears on a real machine can be reproduced in CI.
 
 Everything here is deliberately public, zero-value material:
@@ -14,7 +14,7 @@ Nothing in this directory is sensitive, and nothing here may ever become
 sensitive. Capture a new fixture only from a lab profile built on the demo
 mnemonic, and strip any record recovery does not need.
 
-## trust/deleted-and-reimported.json
+## deleted-and-reimported.json
 
 Trust Wallet 2026 extension, macOS ARM64, captured 2026-10-24. Password:
 `TrustWalletP@ssW0rd`.

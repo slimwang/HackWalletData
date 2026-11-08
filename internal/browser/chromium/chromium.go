@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 // Chrome's on-disk directory names. They are constants so a rename of a Go
@@ -20,12 +19,6 @@ const (
 	localExtensionSettingsDir = "Local Extension Settings"
 	indexedDBDir              = "IndexedDB"
 )
-
-// ExtensionLocation is where a wallet extension keeps its vault in a profile.
-type ExtensionLocation struct {
-	ID      string
-	Storage vault.StorageKind
-}
 
 // Discover reads -p's user data dir when given, else the browser's default one, which is absent when not installed.
 func Discover(chromiumBrowser browser.Browser, options browser.DiscoverOptions) ([]browser.UserDataDir, error) {
@@ -72,17 +65,18 @@ func isProfileName(name string) bool {
 	return name == "Default" || name == "Guest Profile" || name == "System Profile" || strings.HasPrefix(name, "Profile ")
 }
 
-// StoragePath is a wallet extension's LevelDB directory, slash-separated and relative to the user data dir.
-func StoragePath(profile browser.Profile, location ExtensionLocation) (string, error) {
-	if location.ID == "" {
+// StoragePath is the LevelDB directory an extension keeps storage of kind in, slash-separated and relative to the
+// user data dir.
+func StoragePath(profile browser.Profile, extensionID string, kind browser.StorageKind) (string, error) {
+	if extensionID == "" {
 		return "", errors.New("extension ID is empty")
 	}
-	switch location.Storage {
-	case vault.LocalExtensionSettings:
-		return path.Join(profile.Dir, localExtensionSettingsDir, location.ID), nil
-	case vault.IndexedDB:
-		return path.Join(profile.Dir, indexedDBDir, "chrome-extension_"+location.ID+"_0.indexeddb.leveldb"), nil
+	switch kind {
+	case browser.LocalExtensionSettings:
+		return path.Join(profile.Dir, localExtensionSettingsDir, extensionID), nil
+	case browser.IndexedDB:
+		return path.Join(profile.Dir, indexedDBDir, "chrome-extension_"+extensionID+"_0.indexeddb.leveldb"), nil
 	default:
-		return "", fmt.Errorf("unsupported extension storage kind %v", location.Storage)
+		return "", fmt.Errorf("unsupported extension storage kind %v", kind)
 	}
 }

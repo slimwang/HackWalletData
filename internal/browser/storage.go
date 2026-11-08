@@ -1,6 +1,6 @@
-package vault
+package browser
 
-// StorageKind is the browser storage backend an extension keeps its vault in.
+// StorageKind is the extension storage backend a wallet keeps its vault in.
 type StorageKind int
 
 const (

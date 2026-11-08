@@ -21,8 +21,8 @@ func TestValidate(t *testing.T) {
 	assert.Equal(t, profilePath, options.ProfilePath)
 	assert.Equal(t, output, options.Output)
 	require.Len(t, options.Wallets, 2)
-	assert.Equal(t, "metamask", options.Wallets[0].Name(), "wallets keep registry order")
-	assert.Equal(t, "trust", options.Wallets[1].Name())
+	assert.Equal(t, "metamask", options.Wallets[0].Name, "wallets keep registry order")
+	assert.Equal(t, "trust", options.Wallets[1].Name)
 }
 
 func TestValidateRejectsBadFlagsBeforeReadingAnyProfile(t *testing.T) {

@@ -134,7 +134,10 @@ func TestRestoreResultFileIsOwnerOnly(t *testing.T) {
 
 func writeTestBundle(t *testing.T, password string, iterations int) string {
 	t.Helper()
-	record, err := vault.NewRecord(metamask.Name, "chrome", "Default", metamask.Format, makeTestVault(t, password, iterations))
+	record, err := vault.NewRecord(vault.Record{
+		Wallet: metamask.Name, Browser: "chrome", Profile: "Default", Format: metamask.Format,
+		RawVault: makeTestVault(t, password, iterations),
+	})
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "wallet-data.hwd")
 	require.NoError(t, bundle.Write(path, bundle.New("test", []vault.Record{record}, nil)))

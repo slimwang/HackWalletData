@@ -55,7 +55,7 @@ func TestExecuteWritesTheBundleAndReportsEveryWallet(t *testing.T) {
 	assert.Equal(t, "error", rows["okx"].Outcome)
 	assert.Contains(t, rows["okx"].Detail, "storage holds no LevelDB files")
 	assert.Equal(t, "absent", rows["binance"].Outcome)
-	assert.Contains(t, rows["binance"].Detail, vault.ErrNone.Error())
+	assert.Contains(t, rows["binance"].Detail, vault.ErrNotFound.Error())
 }
 
 func TestExecuteWritesNoBundleWithoutAVault(t *testing.T) {
@@ -85,7 +85,7 @@ func TestExecuteStopsWhenCanceled(t *testing.T) {
 
 func TestExtractionResult(t *testing.T) {
 	extraction := Extraction{UserDataDirID: "chrome", Profile: "Default", Wallet: "phantom"}
-	noVault := fmt.Errorf("%w: no seed record", vault.ErrNone)
+	noVault := fmt.Errorf("%w: no seed record", vault.ErrNotFound)
 	skippedSeed := errors.New(`seed "x": unsupported`)
 	for _, testCase := range []struct {
 		name    string

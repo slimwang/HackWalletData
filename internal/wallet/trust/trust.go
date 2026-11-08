@@ -4,19 +4,22 @@ package trust
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/util"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (
 	Name        = "trust"
 	ExtensionID = "egjidjbpglichdcondbcbdnbeeppgdph"
+	Storage     = browser.LocalExtensionSettings
 	Format      = "trust-wallet-extension-v2"
 
 	//nolint:gosec // G101: a storage key name, not a credential.
@@ -28,17 +31,9 @@ const (
 	passkeyKDFKey    = "trust:passkeys:pbkdf2"
 )
 
-// Wallet is Trust Wallet in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.LocalExtensionSettings }
-func (Wallet) Format() string             { return Format }
-
 // Extract gathers every record recovery needs into one vault. A wallet list or StoredKey it cannot read is
 // skipped, since the others may still recover.
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	records := make(map[string]json.RawMessage)
 	if err := readFixedRecords(db, records); err != nil {
 		return nil, nil, err
@@ -54,7 +49,7 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 	if _, err := parse(raw); err != nil {
 		return nil, skipped, err
 	}
-	return []json.RawMessage{raw}, skipped, nil
+	return []jsontext.Value{raw}, skipped, nil
 }
 
 // readFixedRecords copies the password KDF and the vault, which every Trust Wallet holds, and the store and
@@ -66,7 +61,7 @@ func readFixedRecords(db *leveldb.DB, records map[string]json.RawMessage) error 
 			return err
 		}
 		if !found {
-			return fmt.Errorf("%w: no %s record", vault.ErrNone, key)
+			return fmt.Errorf("%w: no %s record", vault.ErrNotFound, key)
 		}
 	}
 	for _, key := range []string{storeKey, passkeyVaultKey, passkeyKDFKey} {
@@ -138,7 +133,7 @@ func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletID
 
 // decodeWalletList returns the StoredKey IDs a wallet list holds, refusing an empty one.
 func decodeWalletList(value []byte) ([]string, error) {
-	decoded, err := keyring.Unquote(value)
+	decoded, err := storedjson.Unquote(value)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +144,7 @@ func decodeWalletList(value []byte) ([]string, error) {
 	return walletIDs, nil
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw Trust Wallet vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

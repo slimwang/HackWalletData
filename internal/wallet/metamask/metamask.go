@@ -3,18 +3,21 @@ package metamask
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (
 	Name        = "metamask"
 	ExtensionID = "nkbihfbeogaeaoehlefnkodbefgpgknn"
+	Storage     = browser.LocalExtensionSettings
 	Format      = "metamask-keyring-controller-vault-v1"
 
 	// legacyIterations is the PBKDF2 count of vaults written before MetaMask recorded key metadata.
@@ -24,19 +27,11 @@ const (
 // storageKeys hold the KeyringController state: its own record, then the aggregated state newer versions write.
 var storageKeys = []string{"KeyringController", "data"}
 
-// Wallet is MetaMask in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.LocalExtensionSettings }
-func (Wallet) Format() string             { return Format }
-
 // Extract reports a record it cannot read only when no other one holds a vault, since newer versions keep
 // the controller in both.
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	var (
-		vaults     []json.RawMessage
+		vaults     []jsontext.Value
 		unreadable error
 	)
 	for _, key := range storageKeys {
@@ -66,12 +61,12 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 	case unreadable != nil:
 		return nil, nil, unreadable
 	default:
-		return nil, nil, fmt.Errorf("%w: no KeyringController Vault record", vault.ErrNone)
+		return nil, nil, fmt.Errorf("%w: no KeyringController Vault record", vault.ErrNotFound)
 	}
 }
 
 // vaultIn returns the vault a storage value holds, or nil when it holds none yet.
-func vaultIn(key string, value []byte) (json.RawMessage, error) {
+func vaultIn(key string, value []byte) (jsontext.Value, error) {
 	controller := value
 	if key == "data" {
 		var state struct {
@@ -94,9 +89,10 @@ func vaultIn(key string, value []byte) (json.RawMessage, error) {
 	if len(record.Vault) == 0 || string(record.Vault) == "null" {
 		return nil, nil
 	}
-	return keyring.Unquote(record.Vault)
+	return storedjson.Unquote(record.Vault)
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw MetaMask vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

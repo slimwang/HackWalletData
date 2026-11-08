@@ -10,7 +10,8 @@ import (
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
+	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (
@@ -37,7 +38,7 @@ type parsedVault struct {
 	authentication     vault.AuthenticationMethod
 	passwordSalt       []byte
 	passwordIterations int
-	cipher             keyring.Vault // trust:vault, sealed under the unlock secret
+	cipher             passworder.Vault // trust:vault, sealed under the unlock secret
 	walletLists        map[string][]string
 	storedKeys         map[string]storedKey
 }
@@ -67,7 +68,7 @@ type vaultInspection struct {
 	AuthenticatorBytes int    `json:"authenticator_bytes"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
+func parse(raw []byte) (parsedVault, error) {
 	var stored envelope
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)
@@ -131,7 +132,7 @@ func passkeyActive(raw json.RawMessage) (active, known bool) {
 	if len(raw) == 0 {
 		return false, false
 	}
-	decoded, err := keyring.Unquote(raw)
+	decoded, err := storedjson.Unquote(raw)
 	if err != nil {
 		return false, false
 	}
@@ -174,14 +175,14 @@ func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, error) {
 	return salt, iterations, nil
 }
 
-func parseBrowserVault(records map[string]json.RawMessage) (keyring.Vault, error) {
+func parseBrowserVault(records map[string]json.RawMessage) (passworder.Vault, error) {
 	raw, err := requiredRecord(records, vaultKey)
 	if err != nil {
-		return keyring.Vault{}, err
+		return passworder.Vault{}, err
 	}
-	cipher, err := keyring.ParseVault(raw)
+	cipher, err := passworder.Parse(raw)
 	if err != nil {
-		return keyring.Vault{}, fmt.Errorf("%s: %w", vaultKey, err)
+		return passworder.Vault{}, fmt.Errorf("%s: %w", vaultKey, err)
 	}
 	// Trust Wallet derives this key with fixed parameters, whatever the record carries.
 	cipher.Hash, cipher.Iterations = "", vaultIterations
@@ -195,7 +196,7 @@ func parseWalletLists(records map[string]json.RawMessage) (map[string][]string, 
 		if !strings.HasPrefix(key, walletListPrefix) {
 			continue
 		}
-		decoded, err := keyring.Unquote(record)
+		decoded, err := storedjson.Unquote(record)
 		if err != nil {
 			return nil, fmt.Errorf("wallet list %q: %w", key, err)
 		}
@@ -223,7 +224,7 @@ func parseStoredKeys(records map[string]json.RawMessage, walletLists map[string]
 		if !ok {
 			return nil, fmt.Errorf("wallet %q has no StoredKey record", id)
 		}
-		decoded, err := keyring.Unquote(record)
+		decoded, err := storedjson.Unquote(record)
 		if err != nil {
 			return nil, fmt.Errorf("StoredKey %q: %w", id, err)
 		}
@@ -259,7 +260,7 @@ func requiredRecord(records map[string]json.RawMessage, key string) ([]byte, err
 	if !ok {
 		return nil, fmt.Errorf("vault is missing %s", key)
 	}
-	decoded, err := keyring.Unquote(record)
+	decoded, err := storedjson.Unquote(record)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)
 	}

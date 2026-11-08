@@ -19,7 +19,7 @@ const (
 
 func loadFixture(t *testing.T, name string) json.RawMessage {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "trust", name))
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
 	require.NoError(t, err)
 	return raw
 }

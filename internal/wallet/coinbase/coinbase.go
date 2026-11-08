@@ -5,34 +5,29 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 const (
 	Name        = "coinbase"
 	ExtensionID = "hnfanknocfeofbddgcijnmhnfnkdnaad"
+	Storage     = browser.IndexedDB
 	Format      = "coinbase-indexeddb-secrets-v1"
 )
 
-// Wallet is Coinbase Wallet in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.IndexedDB }
-func (Wallet) Format() string             { return Format }
-
 // Extract records the secrets-id record as stored, key and value both, since its keys sort by IndexedDB rules.
 // A secrets record the parser rejects is a format change and an error, never a missing vault.
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
 	var (
-		vaults   []json.RawMessage
+		vaults   []jsontext.Value
 		parseErr error
 	)
 	for iter.Next() {
@@ -61,10 +56,11 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 	case parseErr != nil:
 		return nil, nil, parseErr
 	default:
-		return nil, nil, fmt.Errorf("%w: no secrets-id record", vault.ErrNone)
+		return nil, nil, fmt.Errorf("%w: no secrets-id record", vault.ErrNotFound)
 	}
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw Coinbase Wallet vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

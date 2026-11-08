@@ -28,7 +28,7 @@ func newArchiveCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&flags.Browser, "browser", "b", "all", "target browser: all|"+strings.Join(browser.Names(), "|"))
 	f.StringVarP(&flags.ProfilePath, "profile-path", "p", "", "user data directory; requires a single -b")
-	f.StringVarP(&flags.Wallet, "wallet", "w", "all", "wallets: all|"+wallet.Names())
+	f.StringVarP(&flags.Wallet, "wallet", "w", "all", "wallets: all|"+strings.Join(wallet.Names(), "|"))
 	f.StringVarP(&flags.Output, "output", "o", "wallet-data.hwd", "bundle path; refuses to overwrite")
 	return cmd
 }

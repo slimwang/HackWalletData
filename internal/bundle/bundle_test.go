@@ -12,11 +12,15 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
+func testRecord(raw []byte) vault.Record {
+	return vault.Record{Wallet: "test-wallet", Browser: "chrome", Profile: "Default", Format: "test-format", RawVault: raw}
+}
+
 func TestWriteReadAndRejectOverwrite(t *testing.T) {
-	record, err := vault.NewRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{
+	record, err := vault.NewRecord(testRecord([]byte(`{
   "data": "abc",
   "unknown": {"kept": true}
-}`))
+}`)))
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "Vaults.hwd")
 	value := New("test", []vault.Record{record}, nil)
@@ -35,7 +39,7 @@ func TestWriteReadAndRejectOverwrite(t *testing.T) {
 }
 
 func TestReadRejectsTamperedRawVault(t *testing.T) {
-	record, err := vault.NewRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{"data":"abc"}`))
+	record, err := vault.NewRecord(testRecord([]byte(`{"data":"abc"}`)))
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "Vaults.hwd")
 	require.NoError(t, Write(path, New("test", []vault.Record{record}, nil)))
@@ -51,7 +55,7 @@ func TestReadRejectsTamperedRawVault(t *testing.T) {
 }
 
 func TestWriteKeepsTheSummary(t *testing.T) {
-	record, err := vault.NewRecord("test-wallet", "chrome", "Default", "test-format", []byte(`{"data":"abc"}`))
+	record, err := vault.NewRecord(testRecord([]byte(`{"data":"abc"}`)))
 	require.NoError(t, err)
 	summary := []Row{
 		{Browser: "chrome", Profile: "Default", Wallet: "test-wallet", Outcome: "ok", Vaults: 1},
@@ -70,7 +74,7 @@ func TestWriteKeepsTheSummary(t *testing.T) {
 // encoding/json escapes these for HTML by default, which once made a written bundle fail its own read.
 func TestWriteKeepsCharactersJSONWouldEscapeForHTML(t *testing.T) {
 	raw := `{"store":"https://dapp.example/?a=1&b=<2>"}`
-	record, err := vault.NewRecord("test-wallet", "chrome", "Default", "test-format", []byte(raw))
+	record, err := vault.NewRecord(testRecord([]byte(raw)))
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "case.hwd")
 	require.NoError(t, Write(path, New("test", []vault.Record{record}, nil)))

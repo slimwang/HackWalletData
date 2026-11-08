@@ -66,6 +66,22 @@ linters:
               desc: Use fmt.Errorf with %w and the errors stdlib.
             - pkg: io/ioutil
               desc: Deprecated since Go 1.16. Use the io and os packages.
+        # The bundle is this tool's own format and is decoded strictly.
+        own-format-json:
+          files:
+            - "**/internal/app/**"
+            - "**/internal/bundle/**"
+            - "**/internal/vault/**"
+          deny:
+            - pkg: encoding/json$
+              desc: Use encoding/json/v2 and jsontext, which reject duplicate members and invalid UTF-8.
+        # Extension data is third-party JSON, read with encoding/json's lenient v1 semantics.
+        extension-json:
+          files:
+            - "**/internal/wallet/**"
+          deny:
+            - pkg: encoding/json/v2
+              desc: Use encoding/json; v2's case-sensitive names and byte-slice format break on extension data.
     funlen:
       lines: 80
       statements: 50

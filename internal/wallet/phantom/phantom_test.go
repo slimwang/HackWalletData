@@ -101,7 +101,7 @@ func TestExtractReturnsOneVaultPerSeed(t *testing.T) {
 		"unrelated":                   []byte(`{}`),
 	}, nil)
 
-	vaults, skipped, err := Wallet{}.Extract(db)
+	vaults, skipped, err := Extract(db)
 
 	require.NoError(t, err)
 	require.Len(t, vaults, 2)
@@ -114,16 +114,9 @@ func TestExtractReturnsOneVaultPerSeed(t *testing.T) {
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
 
-	require.ErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
+	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
 func TestBase58LeadingZeroes(t *testing.T) {

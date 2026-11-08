@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 func chrome(t *testing.T) browser.Browser {
@@ -50,13 +49,13 @@ func TestStoragePathUsesChromeOnDiskNames(t *testing.T) {
 	const extensionID = "nkbihfbeogaeaoehlefnkodbefgpgknn"
 	profile := browser.Profile{Name: "Default", Dir: "Default"}
 	for _, testCase := range []struct {
-		storage vault.StorageKind
+		storage browser.StorageKind
 		want    string
 	}{
-		{vault.LocalExtensionSettings, "Default/Local Extension Settings/" + extensionID},
-		{vault.IndexedDB, "Default/IndexedDB/chrome-extension_" + extensionID + "_0.indexeddb.leveldb"},
+		{browser.LocalExtensionSettings, "Default/Local Extension Settings/" + extensionID},
+		{browser.IndexedDB, "Default/IndexedDB/chrome-extension_" + extensionID + "_0.indexeddb.leveldb"},
 	} {
-		got, err := StoragePath(profile, ExtensionLocation{ID: extensionID, Storage: testCase.storage})
+		got, err := StoragePath(profile, extensionID, testCase.storage)
 		require.NoErrorf(t, err, "%s", testCase.storage)
 		assert.Equalf(t, testCase.want, got, "%s", testCase.storage)
 	}
@@ -64,8 +63,8 @@ func TestStoragePathUsesChromeOnDiskNames(t *testing.T) {
 
 func TestStoragePathRejectsIncompleteLocation(t *testing.T) {
 	profile := browser.Profile{Name: "Default", Dir: "Default"}
-	_, err := StoragePath(profile, ExtensionLocation{Storage: vault.LocalExtensionSettings})
+	_, err := StoragePath(profile, "", browser.LocalExtensionSettings)
 	require.Error(t, err)
-	_, err = StoragePath(profile, ExtensionLocation{ID: "id"})
+	_, err = StoragePath(profile, "id", 0)
 	require.Error(t, err)
 }

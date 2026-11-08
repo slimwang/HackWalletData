@@ -17,7 +17,7 @@ import (
 )
 
 // testDevice is a made-up machine; no real one reports this CPU.
-var testDevice = DeviceContext{PlatformOS: "mac", ExtensionID: ExtensionID, CPUModel: "Test CPU"}
+var testDevice = deviceContext{PlatformOS: "mac", ExtensionID: ExtensionID, CPUModel: "Test CPU"}
 
 const testIterations = 1200
 
@@ -46,7 +46,7 @@ func makeTestController(t *testing.T, password, hashName string, used []bool) js
 	return wallettest.JSON(t, map[string]any{"enableRandom": used != nil, "vaultV2": string(vaultV2)})
 }
 
-func makeTestEnvelope(t *testing.T, controller json.RawMessage, device DeviceContext) json.RawMessage {
+func makeTestEnvelope(t *testing.T, controller json.RawMessage, device deviceContext) json.RawMessage {
 	t.Helper()
 	return wallettest.JSON(t, envelope{StorageKey: "KeyringController", KeyringController: controller, DeviceContext: device})
 }
@@ -73,7 +73,7 @@ func TestUnlockADeviceBoundVault(t *testing.T) {
 }
 
 func TestUnlockASHA512VaultWithoutDeviceBinding(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-512", nil), DeviceContext{}))
+	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-512", nil), deviceContext{}))
 
 	got, err := v.Unlock("password")
 
@@ -122,7 +122,7 @@ func TestParseRejectsUnsupportedKeyMetadata(t *testing.T) {
 		"vaultV2": `{"data":"AAAAAAAAAAAAAAAAAAAAAAAA","iv":"AAAA","salt":"AAAA","keyMetadata":{"algorithm":"PBKDF2","params":{"hash":"MD5","iterations":1}}}`,
 	})
 
-	_, err := parse(makeTestEnvelope(t, controller, DeviceContext{}))
+	_, err := parse(makeTestEnvelope(t, controller, deviceContext{}))
 
 	require.ErrorContains(t, err, "unsupported PBKDF2 hash")
 }
@@ -134,7 +134,7 @@ func TestExtractFallsBackToTheBackupKeyring(t *testing.T) {
 		"backupKeyring":     controller,
 	}, nil)
 
-	vaults, skipped, err := Wallet{}.Extract(db)
+	vaults, skipped, err := Extract(db)
 
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
@@ -148,21 +148,14 @@ func TestExtractFallsBackToTheBackupKeyring(t *testing.T) {
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
 
-	require.ErrorIs(t, err, vault.ErrNone)
+	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
 func TestExtractReportsAnUnrecognizedController(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"KeyringController": []byte(`{"vaultV2":null}`)}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"KeyringController": []byte(`{"vaultV2":null}`)}, nil))
 
 	require.ErrorContains(t, err, "missing vaultV2")
-	require.NotErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
+	require.NotErrorIs(t, err, vault.ErrNotFound)
 }

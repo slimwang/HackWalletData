@@ -8,10 +8,12 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
+	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
-// DeviceContext is the machine facts OKX can fold into a vault's password, as captured when archiving.
-type DeviceContext struct {
+// deviceContext is the machine facts OKX can fold into a vault's password, as captured when archiving.
+type deviceContext struct {
 	PlatformOS  string `json:"platform_os"`
 	ExtensionID string `json:"extension_id"`
 	CPUModel    string `json:"cpu_model,omitempty"`
@@ -21,7 +23,7 @@ type DeviceContext struct {
 type envelope struct {
 	StorageKey        string          `json:"storage_key"`
 	KeyringController json.RawMessage `json:"keyring_controller"`
-	DeviceContext     DeviceContext   `json:"device_context"`
+	DeviceContext     deviceContext   `json:"device_context"`
 }
 
 type keyringController struct {
@@ -33,14 +35,14 @@ func (c keyringController) vaultV2() ([]byte, error) {
 	if len(c.VaultV2) == 0 || string(c.VaultV2) == "null" {
 		return nil, errors.New("KeyringController is missing vaultV2")
 	}
-	return keyring.Unquote(c.VaultV2)
+	return storedjson.Unquote(c.VaultV2)
 }
 
 type parsedVault struct {
-	cipher      keyring.Vault
+	cipher      passworder.Vault
 	deviceBound bool
 	factors     deviceFactors
-	device      DeviceContext
+	device      deviceContext
 }
 
 type inspection struct {
@@ -54,7 +56,7 @@ type inspection struct {
 	DeviceFactors       []string `json:"device_factors,omitempty"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
+func parse(raw []byte) (parsedVault, error) {
 	var stored envelope
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)
@@ -70,7 +72,7 @@ func parse(raw json.RawMessage) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, err
 	}
-	cipher, err := keyring.ParseVault(vaultV2)
+	cipher, err := passworder.Parse(vaultV2)
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("vaultV2: %w", err)
 	}

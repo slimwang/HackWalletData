@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -33,7 +34,7 @@ func newRestoreCmd(stdin *os.File, _ io.Writer) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&flags.Password, "password", "", "one password candidate (lands in shell history; prefer --password-file)")
 	f.StringVar(&flags.PasswordFile, "password-file", "", "file of password candidates, one per line")
-	f.StringVarP(&flags.Wallet, "wallet", "w", "all", "restore only these wallets: all|"+wallet.Names())
+	f.StringVarP(&flags.Wallet, "wallet", "w", "all", "restore only these wallets: all|"+strings.Join(wallet.Names(), "|"))
 	f.StringVarP(&flags.Format, "format", "f", "json", "result format: json|csv")
 	f.StringVarP(&flags.Dir, "dir", "d", "results", "result directory")
 	f.IntVar(&flags.Workers, "workers", 0, "parallel attempts per vault; 0 uses every CPU")

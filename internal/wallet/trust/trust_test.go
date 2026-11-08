@@ -72,7 +72,7 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 	invalid := "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"
 	_, err := parseTestVault(t, buildTestEnvelope(t, "pw", 0, 0, invalid)).Unlock("pw")
 
-	require.ErrorIs(t, err, mnemonic.ErrNone)
+	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
 // Trust Wallet records its own PBKDF2 iteration count and has raised it beyond the 20000 that 2.91.2 implied.
@@ -116,7 +116,7 @@ func TestStoredKeyFallsBackToTheLegacyIterationSecret(t *testing.T) {
 }
 
 func TestExtractCopiesEveryRecordRecoveryNeeds(t *testing.T) {
-	vaults, skipped, err := Wallet{}.Extract(openTestDB(t, nil))
+	vaults, skipped, err := Extract(openTestDB(t, nil))
 
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
@@ -131,7 +131,7 @@ func TestExtractCopiesEveryRecordRecoveryNeeds(t *testing.T) {
 
 // A wallet list the parser cannot read is skipped, so the readable ones still recover.
 func TestExtractSkipsAnUnreadableWalletList(t *testing.T) {
-	vaults, skipped, err := Wallet{}.Extract(openTestDB(t, map[string]json.RawMessage{walletListPrefix + "stale": json.RawMessage(`[]`)}))
+	vaults, skipped, err := Extract(openTestDB(t, map[string]json.RawMessage{walletListPrefix + "stale": json.RawMessage(`[]`)}))
 
 	require.NoError(t, err)
 	require.Len(t, vaults, 1)
@@ -146,7 +146,7 @@ func TestExtractPreservesThePasskeyBridgeForLaterRecovery(t *testing.T) {
 		passkeyKDFKey:   json.RawMessage(`{"salt":"00"}`),
 	})
 
-	vaults, skipped, err := Wallet{}.Extract(db)
+	vaults, skipped, err := Extract(db)
 
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
@@ -181,7 +181,7 @@ func TestExtractIgnoresAStalePasskeyBridgeWhenTheStoreUsesAPassword(t *testing.T
 		passkeyKDFKey:   json.RawMessage(`{"salt":"00"}`),
 	})
 
-	vaults, _, err := Wallet{}.Extract(db)
+	vaults, _, err := Extract(db)
 
 	require.NoError(t, err)
 	require.Len(t, vaults, 1)
@@ -193,16 +193,9 @@ func TestExtractIgnoresAStalePasskeyBridgeWhenTheStoreUsesAPassword(t *testing.T
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
 
-	require.ErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
+	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
 func keys(records map[string]json.RawMessage) []string {

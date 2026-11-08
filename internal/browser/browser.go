@@ -52,9 +52,9 @@ func Names() []string {
 	return names
 }
 
-// Lookup finds a browser by name in the whole table, whatever the OS.
+// Lookup finds one of this OS's browsers by name.
 func Lookup(name string) (Browser, bool) {
-	for _, browser := range browsers {
+	for _, browser := range Supported() {
 		if browser.Name == name {
 			return browser, true
 		}

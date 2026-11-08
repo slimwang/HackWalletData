@@ -122,7 +122,7 @@ func parseTargets(records []vault.Record) ([]recovery.Target, []recovery.Failure
 func filterVaults(records []vault.Record, wallets []wallet.Wallet) []vault.Record {
 	wanted := make(map[string]bool, len(wallets))
 	for _, supported := range wallets {
-		wanted[supported.Name()] = true
+		wanted[supported.Name] = true
 	}
 	var out []vault.Record
 	for _, record := range records {

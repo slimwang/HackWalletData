@@ -1,3 +1,5 @@
+// Package bundle reads and writes the .hwd file that carries collected vaults from the origin host to the analyst
+// host. It is this tool's own format, so it is decoded strictly: duplicate members and invalid UTF-8 are errors.
 package bundle
 
 import (
@@ -36,6 +38,7 @@ type Row struct {
 	Skipped []string `json:"skipped,omitempty"`
 }
 
+// New stamps a bundle of vaults and the archive summary with this build's schema and tool version.
 func New(toolVersion string, vaults []vault.Record, summary []Row) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
@@ -46,6 +49,7 @@ func New(toolVersion string, vaults []vault.Record, summary []Row) Bundle {
 	}
 }
 
+// Read loads the bundle at path and validates it, every record included.
 func Read(path string) (Bundle, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -53,16 +57,17 @@ func Read(path string) (Bundle, error) {
 	}
 
 	// json/v2 rejects duplicate names and invalid UTF-8, so a tampered bundle cannot mean two things at once.
-	var result Bundle
-	if err := json.Unmarshal(data, &result); err != nil {
+	var b Bundle
+	if err := json.Unmarshal(data, &b); err != nil {
 		return Bundle{}, fmt.Errorf("invalid .hwd JSON: %w", err)
 	}
-	if err := result.Validate(); err != nil {
+	if err := b.Validate(); err != nil {
 		return Bundle{}, err
 	}
-	return result, nil
+	return b, nil
 }
 
+// Validate checks the schema version and that each record is unique and still matches its contents.
 func (b Bundle) Validate() error {
 	if b.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("unsupported .hwd schema version %d", b.SchemaVersion)
@@ -83,17 +88,20 @@ func (b Bundle) Validate() error {
 	return nil
 }
 
-func Write(path string, value Bundle) error {
-	if err := value.Validate(); err != nil {
+// Write validates b and writes it to a new private file at path, never replacing an existing one.
+func Write(path string, b Bundle) error {
+	if err := b.Validate(); err != nil {
 		return err
 	}
-	data, err := json.Marshal(value, jsontext.WithIndent("  "), json.Deterministic(true))
+	data, err := json.Marshal(b, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
 	return WriteFile(path, append(data, '\n'))
 }
 
+// WriteFile writes data to a new file at path, created 0600 through a synced same-directory temporary file and
+// never replacing an existing one.
 func WriteFile(path string, data []byte) (err error) {
 	if path == "" {
 		return errors.New("output path is required")

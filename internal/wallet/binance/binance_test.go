@@ -69,7 +69,7 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 
 	_, err := parseTestVault(t, wallettest.KeyringVault(t, "pw", plaintext, 1000)).Unlock("pw")
 
-	require.ErrorIs(t, err, mnemonic.ErrNone)
+	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
 func TestParseRequiresPBKDF2Metadata(t *testing.T) {
@@ -90,7 +90,7 @@ func TestExtractReadsAQuotedVault(t *testing.T) {
 	raw := makeTestVault(t, "password", 1000)
 	db := wallettest.OpenDB(t, map[string][]byte{storageKey: wallettest.JSON(t, string(raw))}, nil)
 
-	vaults, skipped, err := Wallet{}.Extract(db)
+	vaults, skipped, err := Extract(db)
 
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
@@ -100,21 +100,14 @@ func TestExtractReadsAQuotedVault(t *testing.T) {
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
 
-	require.ErrorIs(t, err, vault.ErrNone)
+	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
 func TestExtractReportsAnUnreadableVault(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{storageKey: []byte(`"not JSON inside"`)}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{storageKey: []byte(`"not JSON inside"`)}, nil))
 
 	require.Error(t, err)
-	require.NotErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
+	require.NotErrorIs(t, err, vault.ErrNotFound)
 }

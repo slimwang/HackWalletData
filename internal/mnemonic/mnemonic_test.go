@@ -29,11 +29,11 @@ func TestValidNormalizesAndDeduplicatesInOrder(t *testing.T) {
 func TestValidRejectsABadChecksum(t *testing.T) {
 	_, err := Valid([]string{"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"})
 
-	require.ErrorIs(t, err, ErrNone)
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestValidRejectsNoCandidates(t *testing.T) {
 	_, err := Valid(nil)
 
-	require.ErrorIs(t, err, ErrNone)
+	require.ErrorIs(t, err, ErrNotFound)
 }

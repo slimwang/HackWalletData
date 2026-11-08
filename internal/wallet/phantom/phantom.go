@@ -4,38 +4,33 @@ package phantom
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/util"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 const (
 	Name        = "phantom"
 	ExtensionID = "bfnaelmomeimhlpmgjnjophhpkkoljpa"
+	Storage     = browser.LocalExtensionSettings
 	Format      = "phantom-encrypted-storage-v1"
 
 	encryptionKeyName = ".phantom-labs.encryption.encryptionKey"
 	seedKeyPrefix     = ".phantom-labs.vault.seed."
 )
 
-// Wallet is Phantom in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.LocalExtensionSettings }
-func (Wallet) Format() string             { return Format }
-
 // Extract returns one vault per seed, each carrying the master-key record it needs; a seed it cannot parse is
 // skipped rather than failing the others.
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	encryptionKey, err := db.Get([]byte(encryptionKeyName), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
-		return nil, nil, fmt.Errorf("%w: no %s record", vault.ErrNone, encryptionKeyName)
+		return nil, nil, fmt.Errorf("%w: no %s record", vault.ErrNotFound, encryptionKeyName)
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", encryptionKeyName, err)
@@ -45,7 +40,7 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 	}
 
 	var (
-		vaults  []json.RawMessage
+		vaults  []jsontext.Value
 		skipped []error
 	)
 	iter := db.NewIterator(util.BytesPrefix([]byte(seedKeyPrefix)), nil)
@@ -63,12 +58,12 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 		return nil, nil, fmt.Errorf("read seeds: %w", err)
 	}
 	if len(vaults) == 0 {
-		return nil, skipped, fmt.Errorf("%w: no supported seed record", vault.ErrNone)
+		return nil, skipped, fmt.Errorf("%w: no supported seed record", vault.ErrNotFound)
 	}
 	return vaults, skipped, nil
 }
 
-func seedVault(encryptionKey []byte, seedKey string, seed []byte) (json.RawMessage, error) {
+func seedVault(encryptionKey []byte, seedKey string, seed []byte) (jsontext.Value, error) {
 	if !json.Valid(seed) {
 		return nil, errors.New("not valid JSON")
 	}
@@ -87,6 +82,7 @@ func seedVault(encryptionKey []byte, seedKey string, seed []byte) (json.RawMessa
 	return raw, nil
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw Phantom vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

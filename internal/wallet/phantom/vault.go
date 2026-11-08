@@ -87,7 +87,7 @@ type inspection struct {
 	Seed           boxInspection `json:"seed"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
+func parse(raw []byte) (parsedVault, error) {
 	var stored envelope
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)

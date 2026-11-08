@@ -16,8 +16,8 @@ import (
 
 const deviceProbeTimeout = 5 * time.Second
 
-func currentDeviceContext() (DeviceContext, error) {
-	device := DeviceContext{ExtensionID: ExtensionID}
+func currentDeviceContext() (deviceContext, error) {
+	device := deviceContext{ExtensionID: ExtensionID}
 	switch runtime.GOOS {
 	case "darwin":
 		device.PlatformOS = "mac"
@@ -98,7 +98,7 @@ type deviceFactors struct {
 
 // devicePassword is the suffix OKX appends to the password of a device-bound vault: the SHA-256 of the device
 // facts the vault marks as used, or "" when none is.
-func devicePassword(factors deviceFactors, device DeviceContext) (string, error) {
+func devicePassword(factors deviceFactors, device deviceContext) (string, error) {
 	values, err := deviceFactorValues(factors.Version, device)
 	if err != nil {
 		return "", err
@@ -123,7 +123,7 @@ func devicePassword(factors deviceFactors, device DeviceContext) (string, error)
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func deviceFactorValues(version int, device DeviceContext) ([]string, error) {
+func deviceFactorValues(version int, device deviceContext) ([]string, error) {
 	switch version {
 	case 0:
 		return []string{""}, nil

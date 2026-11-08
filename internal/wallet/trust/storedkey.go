@@ -12,9 +12,10 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
+// The StoredKey types Wallet Core writes; only a mnemonic one holds a recovery phrase.
 const (
-	mnemonicKey   = "mnemonic"
-	privateKeyKey = "private-key"
+	storedKeyTypeMnemonic   = "mnemonic"
+	storedKeyTypePrivateKey = "private-key"
 )
 
 // errStoredKeyMAC is a StoredKey whose MAC rejects the derived key, which is how a wrong unlock secret surfaces
@@ -80,7 +81,7 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 	if stored.ID != "" && stored.ID != storageID {
 		return storedKey{}, fmt.Errorf("StoredKey ID %q does not match its storage key %q", stored.ID, storageID)
 	}
-	if stored.Type != mnemonicKey && stored.Type != privateKeyKey {
+	if stored.Type != storedKeyTypeMnemonic && stored.Type != storedKeyTypePrivateKey {
 		return storedKey{}, fmt.Errorf("unsupported StoredKey type %q", stored.Type)
 	}
 	if stored.Crypto.KDF != "scrypt" || stored.Crypto.Cipher != "aes-128-ctr" {
@@ -120,7 +121,7 @@ func safeScryptParams(n, r, p, dkLen int) bool {
 }
 
 func (k storedKey) holdsMnemonic() bool {
-	return k.keyType == mnemonicKey
+	return k.keyType == storedKeyTypeMnemonic
 }
 
 // decrypt verifies the MAC before decrypting, so a wrong secret is errStoredKeyMAC and never garbage.

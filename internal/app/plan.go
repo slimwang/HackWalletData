@@ -35,7 +35,7 @@ func NewPlan(discovery Discovery, options Options) Plan {
 	for _, dir := range discovery.Dirs {
 		for _, profile := range dir.Profiles {
 			for _, selected := range options.Wallets {
-				extraction := Extraction{UserDataDirID: dir.ID, Profile: profile.Name, Wallet: selected.Name()}
+				extraction := Extraction{UserDataDirID: dir.ID, Profile: profile.Name, Wallet: selected.Name}
 				file, ok, err := locate(dir, profile, selected)
 				switch {
 				case err != nil:
@@ -78,7 +78,7 @@ func locate(dir browser.UserDataDir, profile browser.Profile, supported wallet.W
 func storagePath(dir browser.UserDataDir, profile browser.Profile, supported wallet.Wallet) (string, error) {
 	switch dir.Browser.Base {
 	case browser.Chromium:
-		return chromium.StoragePath(profile, chromium.ExtensionLocation{ID: supported.ExtensionID(), Storage: supported.Storage()})
+		return chromium.StoragePath(profile, supported.ExtensionID, supported.Storage)
 	default:
 		return "", fmt.Errorf("%s: no base package", dir.Browser.Name)
 	}

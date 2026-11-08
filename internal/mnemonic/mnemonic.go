@@ -9,8 +9,8 @@ import (
 	"github.com/tyler-smith/go-bip39"
 )
 
-// ErrNone reports decrypted wallet data that holds no checksum-valid phrase.
-var ErrNone = errors.New("decrypted vault holds no checksum-valid mnemonic")
+// ErrNotFound reports decrypted wallet data that holds no checksum-valid phrase.
+var ErrNotFound = errors.New("decrypted vault holds no checksum-valid mnemonic")
 
 // Valid keeps each candidate that is a checksum-valid BIP-39 phrase, whitespace-normalized, once and in order.
 func Valid(candidates []string) ([]string, error) {
@@ -23,7 +23,7 @@ func Valid(candidates []string) ([]string, error) {
 		phrases = append(phrases, phrase)
 	}
 	if len(phrases) == 0 {
-		return nil, ErrNone
+		return nil, ErrNotFound
 	}
 	return phrases, nil
 }

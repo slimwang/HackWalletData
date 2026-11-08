@@ -79,10 +79,8 @@ func parseBrowser(value string) (string, error) {
 	if name == "" || name == allBrowsers {
 		return allBrowsers, nil
 	}
-	for _, supportedBrowser := range browser.Supported() {
-		if supportedBrowser.Name == name {
-			return name, nil
-		}
+	if _, ok := browser.Lookup(name); ok {
+		return name, nil
 	}
 	return "", Usagef("unknown browser %q, available: %s|%s", value, allBrowsers, strings.Join(browser.Names(), "|"))
 }
@@ -100,7 +98,7 @@ func parseWallets(value string) ([]wallet.Wallet, error) {
 			continue
 		}
 		if _, ok := wallet.Lookup(name); !ok {
-			return nil, Usagef("unknown wallet %q, available: all|%s", name, wallet.Names())
+			return nil, Usagef("unknown wallet %q, available: all|%s", name, strings.Join(wallet.Names(), "|"))
 		}
 		wanted[name] = true
 	}
@@ -109,7 +107,7 @@ func parseWallets(value string) ([]wallet.Wallet, error) {
 	}
 	var wallets []wallet.Wallet
 	for _, supported := range wallet.All() {
-		if wanted[supported.Name()] {
+		if wanted[supported.Name] {
 			wallets = append(wallets, supported)
 		}
 	}

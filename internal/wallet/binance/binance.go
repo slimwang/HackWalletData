@@ -2,21 +2,25 @@
 package binance
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/syndtr/goleveldb/leveldb"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
+	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (
 	Name        = "binance"
 	ExtensionID = "cadiboklkpojfamcoggejbbdjcoiljjk"
+	Storage     = browser.LocalExtensionSettings
 	Format      = "binance-keyring-vault-v1"
 
 	storageKey = "keyring-vault"
@@ -24,38 +28,32 @@ const (
 	hdKeyring = "hd"
 )
 
-// Wallet is Binance Wallet in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.LocalExtensionSettings }
-func (Wallet) Format() string             { return Format }
-
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+// Extract reads the one keyring vault Binance Wallet keeps.
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	value, err := db.Get([]byte(storageKey), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
-		return nil, nil, fmt.Errorf("%w: no %s record", vault.ErrNone, storageKey)
+		return nil, nil, fmt.Errorf("%w: no %s record", vault.ErrNotFound, storageKey)
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", storageKey, err)
 	}
-	raw, err := keyring.Unquote(value)
+	raw, err := storedjson.Unquote(value)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", storageKey, err)
 	}
 	if _, err := parse(raw); err != nil {
 		return nil, nil, err
 	}
-	return []json.RawMessage{raw}, nil, nil
+	return []jsontext.Value{raw}, nil, nil
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw Binance Wallet vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }
 
 type parsedVault struct {
-	cipher keyring.Vault
+	cipher passworder.Vault
 }
 
 type inspection struct {
@@ -68,8 +66,8 @@ type inspection struct {
 	AuthenticatorBytes int    `json:"authenticator_bytes"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
-	cipher, err := keyring.ParseVault(raw)
+func parse(raw []byte) (parsedVault, error) {
+	cipher, err := passworder.Parse(raw)
 	if err != nil {
 		return parsedVault{}, err
 	}

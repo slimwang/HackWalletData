@@ -1,13 +1,17 @@
 // Package wallet is the registry of browser-extension wallets this build supports.
+//
+// Wallet packages parse third-party extension data with encoding/json, whose lenient v1 semantics (case-insensitive
+// member names, byte slices as JSON arrays) match what extensions write. The bundle is this tool's own format and
+// is read strictly with encoding/json/v2. The two meet at jsontext.Value, the raw vault.
 package wallet
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	"github.com/syndtr/goleveldb/leveldb"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
 	"github.com/slimwang/hackwalletdata/internal/wallet/coinbase"
@@ -17,30 +21,48 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet/trust"
 )
 
-// Wallet is one supported browser-extension wallet: where it keeps its vault, and how to read and parse it.
-// Each wallet package implements it without referring to any other wallet.
-type Wallet interface {
-	Name() string
-	ExtensionID() string
-	Storage() vault.StorageKind
-	Format() string // the format every vault record of this wallet carries
+// Wallet is one supported browser-extension wallet: what it is called, where its extension keeps the vault, and
+// how that vault is read and parsed. Each wallet package provides these without referring to any other wallet.
+type Wallet struct {
+	Name        string              // the -w value and every record's wallet
+	ExtensionID string              // the Chrome Web Store extension ID
+	Storage     browser.StorageKind // the storage backend the extension keeps its vault in
+	Format      string              // the format every record of this wallet carries
 
 	// Extract reads the raw vaults from a copy of the extension's storage. Records it found but could not read
-	// come back in skipped, beside the vaults it could; storage that holds no vault is vault.ErrNone.
-	Extract(db *leveldb.DB) (vaults []json.RawMessage, skipped []error, err error)
+	// come back in skipped, beside the vaults it could; storage that holds no vault is vault.ErrNotFound.
+	Extract func(db *leveldb.DB) (vaults []jsontext.Value, skipped []error, err error)
 
 	// Parse decodes a raw vault without a password.
-	Parse(raw json.RawMessage) (vault.Encrypted, error)
+	Parse func(raw jsontext.Value) (vault.Encrypted, error)
 }
 
 // registry is ordered by name so command output is stable.
 var registry = []Wallet{
-	binance.Wallet{},
-	coinbase.Wallet{},
-	metamask.Wallet{},
-	okx.Wallet{},
-	phantom.Wallet{},
-	trust.Wallet{},
+	{
+		Name: binance.Name, ExtensionID: binance.ExtensionID, Storage: binance.Storage, Format: binance.Format,
+		Extract: binance.Extract, Parse: binance.Parse,
+	},
+	{
+		Name: coinbase.Name, ExtensionID: coinbase.ExtensionID, Storage: coinbase.Storage, Format: coinbase.Format,
+		Extract: coinbase.Extract, Parse: coinbase.Parse,
+	},
+	{
+		Name: metamask.Name, ExtensionID: metamask.ExtensionID, Storage: metamask.Storage, Format: metamask.Format,
+		Extract: metamask.Extract, Parse: metamask.Parse,
+	},
+	{
+		Name: okx.Name, ExtensionID: okx.ExtensionID, Storage: okx.Storage, Format: okx.Format,
+		Extract: okx.Extract, Parse: okx.Parse,
+	},
+	{
+		Name: phantom.Name, ExtensionID: phantom.ExtensionID, Storage: phantom.Storage, Format: phantom.Format,
+		Extract: phantom.Extract, Parse: phantom.Parse,
+	},
+	{
+		Name: trust.Name, ExtensionID: trust.ExtensionID, Storage: trust.Storage, Format: trust.Format,
+		Extract: trust.Extract, Parse: trust.Parse,
+	},
 }
 
 // All returns every supported wallet.
@@ -50,19 +72,19 @@ func All() []Wallet {
 
 // Lookup finds a wallet by name.
 func Lookup(name string) (Wallet, bool) {
-	for _, supported := range registry {
-		if supported.Name() == name {
-			return supported, true
+	for _, w := range registry {
+		if w.Name == name {
+			return w, true
 		}
 	}
-	return nil, false
+	return Wallet{}, false
 }
 
-// Names returns a pipe-separated list of wallet names for CLI help text.
-func Names() string {
+// Names returns every wallet name, in registry order.
+func Names() []string {
 	names := make([]string, len(registry))
-	for i, supported := range registry {
-		names[i] = supported.Name()
+	for i, w := range registry {
+		names[i] = w.Name
 	}
-	return strings.Join(names, "|")
+	return names
 }

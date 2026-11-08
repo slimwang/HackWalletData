@@ -1,14 +1,13 @@
 package metamask
 
 import (
-	"encoding/json"
-
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
+	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
 )
 
 type parsedVault struct {
-	cipher keyring.Vault
+	cipher passworder.Vault
 }
 
 type inspection struct {
@@ -19,8 +18,8 @@ type inspection struct {
 	DataBytes  int    `json:"data_bytes"`
 }
 
-func parse(raw json.RawMessage) (parsedVault, error) {
-	cipher, err := keyring.ParseVault(raw)
+func parse(raw []byte) (parsedVault, error) {
+	cipher, err := passworder.Parse(raw)
 	if err != nil {
 		return parsedVault{}, err
 	}

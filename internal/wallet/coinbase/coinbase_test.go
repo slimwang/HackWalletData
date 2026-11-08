@@ -19,7 +19,7 @@ import (
 )
 
 // secretsKey is the IndexedDB key of the ["secrets-id"] record in object store 12 of database 2.
-var secretsKey = append([]byte{0, 2, 12, 1, idbArrayKey, 1, idbStringKey, 10}, utf16BE(secretsRecordName)...)
+var secretsKey = append([]byte{0, 2, 12, indexeddb.ObjectStoreDataIndexID}, secretsRecordKey...)
 
 // makeTestRecord encrypts each account's plaintext as Coinbase does and wraps them in a V8-like record value.
 func makeTestRecord(t *testing.T, password string, plaintexts map[string]string) []byte {
@@ -98,7 +98,7 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 
 	_, err := v.Unlock("pw")
 
-	require.ErrorIs(t, err, mnemonic.ErrNone)
+	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
 func TestUnlockNeedsAMnemonicAccount(t *testing.T) {
@@ -113,7 +113,7 @@ func TestUnlockNeedsAMnemonicAccount(t *testing.T) {
 func TestParseRejectsAnUnrelatedIndexedDBRecord(t *testing.T) {
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "pw", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic}), &stored))
-	stored.RecordKeyBase64 = base64.StdEncoding.EncodeToString(utf16BE("another-id"))
+	stored.RecordKeyBase64 = base64.StdEncoding.EncodeToString(indexeddb.ArrayKey(indexeddb.StringKey("another-id")))
 
 	_, err := parse(wallettest.JSON(t, stored))
 
@@ -124,7 +124,7 @@ func TestExtractReadsTheSecretsRecordAsStored(t *testing.T) {
 	value := makeTestRecord(t, "password", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic})
 	db := wallettest.OpenDB(t, map[string][]byte{string(secretsKey): value}, &opt.Options{Comparer: indexeddb.Comparer{}})
 
-	vaults, skipped, err := Wallet{}.Extract(db)
+	vaults, skipped, err := Extract(db)
 
 	require.NoError(t, err)
 	assert.Empty(t, skipped)
@@ -139,9 +139,9 @@ func TestExtractReadsTheSecretsRecordAsStored(t *testing.T) {
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
 	db := wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, &opt.Options{Comparer: indexeddb.Comparer{}})
 
-	_, _, err := Wallet{}.Extract(db)
+	_, _, err := Extract(db)
 
-	require.ErrorIs(t, err, vault.ErrNone)
+	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
 // A secrets record in a shape the parser rejects means the format changed, so it must not pass for a missing vault.
@@ -149,15 +149,8 @@ func TestExtractReportsAnUnrecognizedSecretsRecord(t *testing.T) {
 	value := append(append([]byte{}, valuePropertyMarker...), 0xff, 0xff)
 	db := wallettest.OpenDB(t, map[string][]byte{string(secretsKey): value}, &opt.Options{Comparer: indexeddb.Comparer{}})
 
-	_, _, err := Wallet{}.Extract(db)
+	_, _, err := Extract(db)
 
 	require.ErrorContains(t, err, "no supported secrets value")
-	require.NotErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.IndexedDB, Wallet{}.Storage())
+	require.NotErrorIs(t, err, vault.ErrNotFound)
 }

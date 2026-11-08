@@ -48,7 +48,7 @@ func TestUnlockRejectsAWrongPassword(t *testing.T) {
 func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 	_, err := parseTestVault(t, makeTestVault(t, "password", "not a valid mnemonic", 1000)).Unlock("password")
 
-	require.ErrorIs(t, err, mnemonic.ErrNone)
+	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
 func TestInspect(t *testing.T) {
@@ -91,7 +91,7 @@ func TestExtract(t *testing.T) {
 		"both":             {map[string][]byte{"KeyringController": controller, "data": aggregated}, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			vaults, skipped, err := Wallet{}.Extract(wallettest.OpenDB(t, testCase.records, nil))
+			vaults, skipped, err := Extract(wallettest.OpenDB(t, testCase.records, nil))
 
 			require.NoError(t, err)
 			assert.Empty(t, skipped)
@@ -109,8 +109,8 @@ func TestExtractReportsStorageWithoutVault(t *testing.T) {
 		"no state":   {"unrelated": []byte("{}")},
 		"null vault": {"KeyringController": []byte(`{"vault":null}`)},
 	} {
-		_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, records, nil))
-		require.ErrorIsf(t, err, vault.ErrNone, name)
+		_, _, err := Extract(wallettest.OpenDB(t, records, nil))
+		require.ErrorIsf(t, err, vault.ErrNotFound, name)
 	}
 }
 
@@ -118,17 +118,10 @@ func TestExtractReportsStorageWithoutVault(t *testing.T) {
 func TestExtractReportsAnUnrecognizedVault(t *testing.T) {
 	records := map[string][]byte{"KeyringController": []byte(`{"vault":"{\"cipher\":\"x\"}"}`)}
 
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, records, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, records, nil))
 
 	require.Error(t, err)
-	require.NotErrorIs(t, err, vault.ErrNone)
-}
-
-func TestWalletIdentity(t *testing.T) {
-	assert.Equal(t, Name, Wallet{}.Name())
-	assert.Equal(t, ExtensionID, Wallet{}.ExtensionID())
-	assert.Equal(t, Format, Wallet{}.Format())
-	assert.Equal(t, vault.LocalExtensionSettings, Wallet{}.Storage())
+	require.NotErrorIs(t, err, vault.ErrNotFound)
 }
 
 // Newer MetaMask keeps the controller in both records, so one it cannot read must not hide the other's vault.
@@ -139,15 +132,15 @@ func TestExtractReadsAVaultBesideAnUnreadableRecord(t *testing.T) {
 		"data":              []byte(`"not an object"`),
 	}, nil)
 
-	vaults, _, err := Wallet{}.Extract(db)
+	vaults, _, err := Extract(db)
 
 	require.NoError(t, err)
 	require.Len(t, vaults, 1)
 }
 
 func TestExtractReportsAnUnreadableController(t *testing.T) {
-	_, _, err := Wallet{}.Extract(wallettest.OpenDB(t, map[string][]byte{"KeyringController": []byte(`["not", "an", "object"]`)}, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"KeyringController": []byte(`["not", "an", "object"]`)}, nil))
 
 	require.ErrorContains(t, err, "parse KeyringController")
-	require.NotErrorIs(t, err, vault.ErrNone)
+	require.NotErrorIs(t, err, vault.ErrNotFound)
 }

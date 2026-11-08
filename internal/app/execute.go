@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -120,9 +120,9 @@ func (r *runner) extract(dirSnapshot snapshot.Snapshot, dir browser.UserDataDir,
 }
 
 // readStorage opens the captured copy read-only, in the key order its storage kind needs, and extracts from it.
-func readStorage(levelDBDir string, supported wallet.Wallet) ([]json.RawMessage, []error, error) {
+func readStorage(levelDBDir string, supported wallet.Wallet) ([]jsontext.Value, []error, error) {
 	options := &opt.Options{ReadOnly: true, ErrorIfMissing: true}
-	if supported.Storage() == vault.IndexedDB {
+	if supported.Storage == browser.IndexedDB {
 		options.Comparer = indexeddb.Comparer{}
 	}
 	db, err := leveldb.OpenFile(levelDBDir, options)
@@ -134,10 +134,12 @@ func readStorage(levelDBDir string, supported wallet.Wallet) ([]json.RawMessage,
 }
 
 // newRecords keeps one record per distinct vault, as an extension can hold the same vault under two keys.
-func newRecords(supported wallet.Wallet, browserName, profileName string, raws []json.RawMessage) ([]vault.Record, error) {
+func newRecords(supported wallet.Wallet, browserName, profileName string, raws []jsontext.Value) ([]vault.Record, error) {
 	var records []vault.Record
 	for _, raw := range raws {
-		record, err := vault.NewRecord(supported.Name(), browserName, profileName, supported.Format(), raw)
+		record, err := vault.NewRecord(vault.Record{
+			Wallet: supported.Name, Browser: browserName, Profile: profileName, Format: supported.Format, RawVault: raw,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -161,7 +163,7 @@ func capturedStorage(dirSnapshot snapshot.Snapshot, dir browser.UserDataDir, pro
 func extractionResult(extraction Extraction, count int, skipped []error, err error) Result {
 	result := Result{Extraction: extraction, Count: count, Skipped: skipped}
 	switch {
-	case errors.Is(err, vault.ErrNone) && len(skipped) == 0:
+	case errors.Is(err, vault.ErrNotFound) && len(skipped) == 0:
 		result.Outcome, result.Err = OutcomeAbsent, err
 	case err != nil:
 		result.Outcome, result.Err = OutcomeError, err

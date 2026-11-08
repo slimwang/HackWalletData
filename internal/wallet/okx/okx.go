@@ -3,34 +3,29 @@ package okx
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 
 	"github.com/syndtr/goleveldb/leveldb"
 
+	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 const (
 	Name        = "okx"
 	ExtensionID = "mcohilncbfahbmgdjkbpemcciiolgcge"
+	Storage     = browser.LocalExtensionSettings
 	Format      = "okx-keyring-controller-v2"
 )
 
 // controllerKeys hold the KeyringController: the live record first, then the backup OKX keeps beside it.
 var controllerKeys = []string{"KeyringController", "backupKeyring"}
 
-// Wallet is OKX Wallet in the wallet registry.
-type Wallet struct{}
-
-func (Wallet) Name() string               { return Name }
-func (Wallet) ExtensionID() string        { return ExtensionID }
-func (Wallet) Storage() vault.StorageKind { return vault.LocalExtensionSettings }
-func (Wallet) Format() string             { return Format }
-
 // Extract records this machine's device facts beside the controller, as a device-bound vault cannot be
 // unlocked anywhere else without them.
-func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
+func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	storageKey, controller, err := readController(db)
 	if err != nil {
 		return nil, nil, err
@@ -50,7 +45,7 @@ func (Wallet) Extract(db *leveldb.DB) ([]json.RawMessage, []error, error) {
 		}
 		return nil, nil, err
 	}
-	return []json.RawMessage{raw}, nil, nil
+	return []jsontext.Value{raw}, nil, nil
 }
 
 // readController returns the first controller record whose vaultV2 parses, or why the last one present did not.
@@ -78,9 +73,10 @@ func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	if lastErr != nil {
 		return "", nil, lastErr
 	}
-	return "", nil, fmt.Errorf("%w: no KeyringController or backupKeyring record", vault.ErrNone)
+	return "", nil, fmt.Errorf("%w: no KeyringController or backupKeyring record", vault.ErrNotFound)
 }
 
-func (Wallet) Parse(raw json.RawMessage) (vault.Encrypted, error) {
+// Parse decodes a raw OKX Wallet vault without a password.
+func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }
