@@ -38,34 +38,21 @@ type parsedVault struct {
 	authentication     vault.AuthenticationMethod
 	passwordSalt       []byte
 	passwordIterations int
-	cipher             passworder.Vault // trust:vault, sealed under the unlock secret
+	passwordParams     vault.ParamSource // where passwordIterations came from
+	cipher             passworder.Vault  // trust:vault, sealed under the unlock secret
 	walletLists        map[string][]string
 	storedKeys         map[string]storedKey
 }
 
-type inspection struct {
-	Authentication vault.AuthenticationMethod `json:"authentication"`
-	Password       passwordInspection         `json:"password_derivation"`
-	Vault          vaultInspection            `json:"vault_encryption"`
-	WalletLists    int                        `json:"wallet_list_count"`
-	StoredKeys     []storedKeyInspection      `json:"stored_keys"`
+// walletDetails is what inspect reports beside the layers: the wallet lists and the StoredKeys they name.
+type walletDetails struct {
+	WalletLists int             `json:"wallet_lists"`
+	StoredKeys  []storedKeyInfo `json:"stored_keys"`
 }
 
-type passwordInspection struct {
-	KDF             string `json:"kdf"`
-	Iterations      int    `json:"iterations"`
-	DerivedKeyBytes int    `json:"derived_key_bytes"`
-	SaltBytes       int    `json:"salt_bytes"`
-}
-
-type vaultInspection struct {
-	KDF                string `json:"kdf"`
-	Iterations         int    `json:"iterations"`
-	Cipher             string `json:"cipher"`
-	SaltBytes          int    `json:"salt_bytes"`
-	IVBytes            int    `json:"iv_bytes"`
-	DataBytes          int    `json:"data_bytes"`
-	AuthenticatorBytes int    `json:"authenticator_bytes"`
+type storedKeyInfo struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
 }
 
 func parse(raw []byte) (parsedVault, error) {
@@ -82,7 +69,7 @@ func parse(raw []byte) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, err
 	}
-	salt, iterations, err := parsePasswordKDF(records)
+	salt, iterations, params, err := parsePasswordKDF(records)
 	if err != nil {
 		return parsedVault{}, err
 	}
@@ -102,6 +89,7 @@ func parse(raw []byte) (parsedVault, error) {
 		authentication:     authentication,
 		passwordSalt:       salt,
 		passwordIterations: iterations,
+		passwordParams:     params,
 		cipher:             cipher,
 		walletLists:        walletLists,
 		storedKeys:         storedKeys,
@@ -152,27 +140,28 @@ func passkeyActive(raw json.RawMessage) (active, known bool) {
 	return value != "" && value != "null" && value != `""`, true
 }
 
-func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, error) {
+// parsePasswordKDF reads the unlock secret's salt and iteration count, and whether the record carried the count.
+func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, vault.ParamSource, error) {
 	raw, err := requiredRecord(records, passwordKDFKey)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	var kdf passwordKDFJSON
 	if err := json.Unmarshal(raw, &kdf); err != nil {
-		return nil, 0, fmt.Errorf("parse %s: %w", passwordKDFKey, err)
+		return nil, 0, "", fmt.Errorf("parse %s: %w", passwordKDFKey, err)
 	}
 	salt, err := decodeHex(kdf.Salt)
 	if err != nil || len(salt) == 0 {
-		return nil, 0, errors.New("invalid password salt")
+		return nil, 0, "", errors.New("invalid password salt")
 	}
-	iterations := kdf.Iterations
+	iterations, params := kdf.Iterations, vault.ParamsRecorded
 	if iterations == 0 {
-		iterations = defaultPasswordIterations
+		iterations, params = defaultPasswordIterations, vault.ParamsDefault
 	}
 	if iterations < 0 || iterations > maxPasswordIterations {
-		return nil, 0, fmt.Errorf("password iteration count %d is out of range", iterations)
+		return nil, 0, "", fmt.Errorf("password iteration count %d is out of range", iterations)
 	}
-	return salt, iterations, nil
+	return salt, iterations, params, nil
 }
 
 func parseBrowserVault(records map[string]json.RawMessage) (passworder.Vault, error) {
@@ -271,28 +260,23 @@ func decodeHex(value string) ([]byte, error) {
 	return hex.DecodeString(strings.TrimPrefix(value, "0x"))
 }
 
-func (v parsedVault) Inspect() any {
-	details := inspection{
-		Authentication: v.authentication,
-		Password: passwordInspection{
-			KDF:             "pbkdf2-hmac-sha512",
-			Iterations:      v.passwordIterations,
-			DerivedKeyBytes: passwordKeyBytes,
-			SaltBytes:       len(v.passwordSalt),
+// Describe reports the unlock secret the password derives, the vault it opens, and each StoredKey, in that order.
+func (v parsedVault) Describe() vault.Description {
+	layers := []vault.Layer{
+		{
+			Name: "unlock_secret",
+			KDF: vault.KDF{
+				Algorithm: vault.PBKDF2SHA512, Iterations: v.passwordIterations,
+				SaltBytes: len(v.passwordSalt), KeyBytes: passwordKeyBytes, Params: v.passwordParams,
+			},
 		},
-		Vault: vaultInspection{
-			KDF:                "pbkdf2-hmac-sha256",
-			Iterations:         vaultIterations,
-			Cipher:             "aes-256-gcm",
-			SaltBytes:          len(v.cipher.Salt),
-			IVBytes:            len(v.cipher.IV),
-			DataBytes:          len(v.cipher.Data),
-			AuthenticatorBytes: 16,
-		},
-		WalletLists: len(v.walletLists),
+		v.cipher.Layer("vault", vault.ParamsAssumed),
 	}
+	details := walletDetails{WalletLists: len(v.walletLists)}
 	for _, id := range slices.Sorted(maps.Keys(v.storedKeys)) {
-		details.StoredKeys = append(details.StoredKeys, v.storedKeys[id].inspect())
+		key := v.storedKeys[id]
+		layers = append(layers, key.layer())
+		details.StoredKeys = append(details.StoredKeys, storedKeyInfo{ID: id, Type: key.keyType})
 	}
-	return details
+	return vault.Description{Authentication: v.authentication, Layers: layers, Details: details}
 }

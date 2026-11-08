@@ -19,7 +19,7 @@ type fakeVault struct {
 	attempts atomic.Int32
 }
 
-func (v *fakeVault) Inspect() any { return nil }
+func (v *fakeVault) Describe() vault.Description { return vault.Description{} }
 
 func (v *fakeVault) Unlock(password string) ([]string, error) {
 	v.attempts.Add(1)

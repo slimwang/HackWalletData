@@ -9,15 +9,16 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// InspectedVault is one vault's description in the inspect report.
+// InspectedVault is one vault in the inspect report: its record's identity, then how it is encrypted, or why it
+// could not be parsed. The embedded description's fields join the vault's own, and a nil one adds none.
 type InspectedVault struct {
 	ID      string `json:"id"`
 	Wallet  string `json:"wallet"`
 	Browser string `json:"browser"`
 	Profile string `json:"profile"`
 	Format  string `json:"format"`
-	Details any    `json:"details,omitempty"`
-	Error   string `json:"error,omitempty"`
+	*vault.Description
+	Error string `json:"error,omitempty"`
 }
 
 // InspectReport is the whole-bundle inspect output.
@@ -52,11 +53,12 @@ func Inspect(path string) (InspectReport, error) {
 			ID: record.ID, Wallet: record.Wallet, Browser: record.Browser,
 			Profile: record.Profile, Format: record.Format,
 		}
-		details, inspectErr := inspectVault(record)
-		if inspectErr != nil {
-			item.Error = inspectErr.Error()
+		sealed, parseErr := parseVault(record)
+		if parseErr != nil {
+			item.Error = parseErr.Error()
 		} else {
-			item.Details = details
+			description := sealed.Describe()
+			item.Description = &description
 			parsed++
 		}
 		report.Vaults = append(report.Vaults, item)
@@ -69,14 +71,6 @@ func Inspect(path string) (InspectReport, error) {
 	default:
 		return report, nil
 	}
-}
-
-func inspectVault(record vault.Record) (any, error) {
-	parsed, err := parseVault(record)
-	if err != nil {
-		return nil, err
-	}
-	return parsed.Inspect(), nil
 }
 
 // parseVault finds the record's wallet in this build and parses its raw vault.

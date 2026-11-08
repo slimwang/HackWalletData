@@ -56,16 +56,6 @@ type parsedVault struct {
 	cipher passworder.Vault
 }
 
-type inspection struct {
-	KDF                string `json:"kdf"`
-	Iterations         int    `json:"iterations"`
-	Cipher             string `json:"cipher"`
-	SaltBytes          int    `json:"salt_bytes"`
-	IVBytes            int    `json:"iv_bytes"`
-	DataBytes          int    `json:"data_bytes"`
-	AuthenticatorBytes int    `json:"authenticator_bytes"`
-}
-
 func parse(raw []byte) (parsedVault, error) {
 	cipher, err := passworder.Parse(raw)
 	if err != nil {
@@ -80,15 +70,10 @@ func parse(raw []byte) (parsedVault, error) {
 	return parsedVault{cipher: cipher}, nil
 }
 
-func (v parsedVault) Inspect() any {
-	return inspection{
-		KDF:                "pbkdf2-sha256",
-		Iterations:         v.cipher.Iterations,
-		Cipher:             "aes-256-gcm",
-		SaltBytes:          len(v.cipher.Salt),
-		IVBytes:            len(v.cipher.IV),
-		DataBytes:          len(v.cipher.Data),
-		AuthenticatorBytes: 16,
+func (v parsedVault) Describe() vault.Description {
+	return vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers:         []vault.Layer{v.cipher.Layer("vault", vault.ParamsRecorded)},
 	}
 }
 

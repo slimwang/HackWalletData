@@ -18,8 +18,11 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// minCiphertext is one byte of plaintext plus the 16-byte GCM tag; anything shorter cannot hold a vault.
-const minCiphertext = 17
+const (
+	// minCiphertext is one byte of plaintext plus the 16-byte GCM tag; anything shorter cannot hold a vault.
+	minCiphertext = 17
+	keyBytes      = 32 // AES-256
+)
 
 // Vault is a browser-passworder ciphertext and the key-derivation parameters it records.
 type Vault struct {
@@ -84,7 +87,7 @@ func (v Vault) Open(password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := pbkdf2.Key(newHash, password, v.Salt, v.Iterations, 32)
+	key, err := pbkdf2.Key(newHash, password, v.Salt, v.Iterations, keyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("derive vault key: %w", err)
 	}
@@ -102,6 +105,33 @@ func (v Vault) Open(password string) ([]byte, error) {
 		return nil, vault.ErrCandidateRejected
 	}
 	return plaintext, nil
+}
+
+// Layer describes v as the vault layer called name, whose PBKDF2 parameters come from params.
+func (v Vault) Layer(name string, params vault.ParamSource) vault.Layer {
+	return vault.Layer{
+		Name: name,
+		KDF: vault.KDF{
+			Algorithm:  kdfAlgorithm(v.Hash),
+			Iterations: v.Iterations,
+			SaltBytes:  len(v.Salt),
+			KeyBytes:   keyBytes,
+			Params:     params,
+		},
+		Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: len(v.IV), DataBytes: len(v.Data)},
+	}
+}
+
+// kdfAlgorithm names the PBKDF2 variant Open derives with, or the recorded hash Open would reject.
+func kdfAlgorithm(hashName string) vault.KDFAlgorithm {
+	switch hashName {
+	case "", "SHA-256":
+		return vault.PBKDF2SHA256
+	case "SHA-512":
+		return vault.PBKDF2SHA512
+	default:
+		return vault.KDFAlgorithm("pbkdf2-" + strings.ToLower(strings.ReplaceAll(hashName, "-", "")))
+	}
 }
 
 func hashFunc(name string) (func() hash.Hash, error) {

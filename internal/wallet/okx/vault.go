@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
+	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
 	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
 	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
@@ -45,15 +46,12 @@ type parsedVault struct {
 	device      deviceContext
 }
 
-type inspection struct {
-	KDF                 string   `json:"kdf"`
-	Iterations          int      `json:"iterations"`
-	Cipher              string   `json:"cipher"`
-	IVBytes             int      `json:"iv_bytes"`
-	DataBytes           int      `json:"data_bytes"`
-	DeviceBound         bool     `json:"device_bound"`
-	DeviceFactorVersion int      `json:"device_factor_version,omitzero"`
-	DeviceFactors       []string `json:"device_factors,omitempty"`
+// deviceBinding is what inspect reports beside the vault layer: whether, and by which facts, the password is bound
+// to the machine the vault was collected on.
+type deviceBinding struct {
+	DeviceBound   bool     `json:"device_bound"`
+	FactorVersion int      `json:"device_factor_version,omitzero"`
+	Factors       []string `json:"device_factors,omitempty"`
 }
 
 func parse(raw []byte) (parsedVault, error) {
@@ -111,25 +109,22 @@ func (v parsedVault) devicePassword() (string, error) {
 	return devicePassword(v.factors, v.device)
 }
 
-func (v parsedVault) Inspect() any {
-	details := inspection{
-		KDF:         "pbkdf2-" + strings.ReplaceAll(strings.ToLower(v.cipher.Hash), "-", ""),
-		Iterations:  v.cipher.Iterations,
-		Cipher:      "aes-256-gcm",
-		IVBytes:     len(v.cipher.IV),
-		DataBytes:   len(v.cipher.Data),
-		DeviceBound: v.deviceBound,
-	}
+func (v parsedVault) Describe() vault.Description {
+	binding := deviceBinding{DeviceBound: v.deviceBound}
 	if v.deviceBound {
-		details.DeviceFactorVersion = v.factors.Version
+		binding.FactorVersion = v.factors.Version
 		names := deviceFactorNames(v.factors.Version)
 		for i, used := range v.factors.Successful {
 			if used && i < len(names) {
-				details.DeviceFactors = append(details.DeviceFactors, names[i])
+				binding.Factors = append(binding.Factors, names[i])
 			}
 		}
 	}
-	return details
+	return vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers:         []vault.Layer{v.cipher.Layer("vault", vault.ParamsRecorded)},
+		Details:        binding,
+	}
 }
 
 func (v parsedVault) Unlock(password string) ([]string, error) {

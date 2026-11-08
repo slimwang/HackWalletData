@@ -122,3 +122,24 @@ func TestOpenRejectsAnUnknownHash(t *testing.T) {
 	require.ErrorContains(t, err, "unsupported PBKDF2 hash")
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
 }
+
+func TestLayerReportsTheRecordedHash(t *testing.T) {
+	for hashName, want := range map[string]vault.KDFAlgorithm{
+		"":        vault.PBKDF2SHA256,
+		"SHA-256": vault.PBKDF2SHA256,
+		"SHA-512": vault.PBKDF2SHA512,
+		"SHA-1":   "pbkdf2-sha1",
+	} {
+		sealed := Vault{Data: make([]byte, 40), IV: make([]byte, 16), Salt: make([]byte, 32), Hash: hashName, Iterations: 7}
+
+		layer := sealed.Layer("vault", vault.ParamsRecorded)
+
+		assert.Equal(t, vault.Layer{
+			Name: "vault",
+			KDF: vault.KDF{
+				Algorithm: want, Iterations: 7, SaltBytes: 32, KeyBytes: 32, Params: vault.ParamsRecorded,
+			},
+			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: 16, DataBytes: 40},
+		}, layer, "hash %q", hashName)
+	}
+}

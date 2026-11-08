@@ -66,7 +66,7 @@ func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	return v
 }
 
-func TestUnlockAndInspect(t *testing.T) {
+func TestUnlockAndDescribe(t *testing.T) {
 	v := parseTestVault(t, makeTestEnvelope(t, "correct password", map[string]string{
 		"mnemonic/ETH/0x1234": wallettest.Mnemonic,
 		"mnemonic/SOL/0x5678": wallettest.Mnemonic,
@@ -77,10 +77,18 @@ func TestUnlockAndInspect(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got, "the same phrase in two accounts is recovered once")
-	assert.Equal(t, inspection{
-		KDF: "pbkdf2-sha256", Iterations: iterations, IterationsSource: assumedSource, Cipher: "aes-256-gcm",
-		EncryptedSecrets: 3, MnemonicAccounts: 2, SaltBytes: saltBytes, IVBytes: ivBytes,
-	}, v.Inspect())
+	assert.Equal(t, vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers: []vault.Layer{{
+			Name: "secret",
+			KDF: vault.KDF{
+				Algorithm: vault.PBKDF2SHA256, Iterations: iterations, SaltBytes: 32, KeyBytes: 32,
+				Params: vault.ParamsAssumed,
+			},
+			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: 12},
+		}},
+		Details: secretCounts{EncryptedSecrets: 3, MnemonicSecrets: 2},
+	}, v.Describe())
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {

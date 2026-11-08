@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/crypto/sha3"
+
+	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 // The StoredKey types Wallet Core writes; only a mnemonic one holds a recovery phrase.
@@ -49,28 +51,12 @@ type storedKeyJSON struct {
 type storedKey struct {
 	id         string
 	keyType    string
-	cipher     string
-	kdf        string
 	ciphertext []byte
 	iv         []byte
 	salt       []byte
 	mac        []byte
 	n, r, p    int
 	dkLen      int
-}
-
-type storedKeyInspection struct {
-	ID        string `json:"id"`
-	Type      string `json:"type"`
-	KDF       string `json:"kdf"`
-	N         int    `json:"n"`
-	R         int    `json:"r"`
-	P         int    `json:"p"`
-	DKLen     int    `json:"dklen"`
-	Cipher    string `json:"cipher"`
-	SaltBytes int    `json:"salt_bytes"`
-	IVBytes   int    `json:"iv_bytes"`
-	DataBytes int    `json:"data_bytes"`
 }
 
 func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
@@ -108,7 +94,7 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 		return storedKey{}, fmt.Errorf("invalid MAC for StoredKey %q", storageID)
 	}
 	return storedKey{
-		id: storageID, keyType: stored.Type, cipher: stored.Crypto.Cipher, kdf: stored.Crypto.KDF,
+		id: storageID, keyType: stored.Type,
 		ciphertext: ciphertext, iv: iv, salt: salt, mac: mac,
 		n: params.N, r: params.R, p: params.P, dkLen: params.DKLen,
 	}, nil
@@ -146,9 +132,14 @@ func (k storedKey) decrypt(password string) ([]byte, error) {
 	return plaintext, nil
 }
 
-func (k storedKey) inspect() storedKeyInspection {
-	return storedKeyInspection{
-		ID: k.id, Type: k.keyType, KDF: k.kdf, N: k.n, R: k.r, P: k.p, DKLen: k.dkLen, Cipher: k.cipher,
-		SaltBytes: len(k.salt), IVBytes: len(k.iv), DataBytes: len(k.ciphertext),
+// layer reports the StoredKey's own scrypt parameters, which Wallet Core records in the key.
+func (k storedKey) layer() vault.Layer {
+	return vault.Layer{
+		Name: "stored_key:" + k.id,
+		KDF: vault.KDF{
+			Algorithm: vault.Scrypt, N: k.n, R: k.r, P: k.p,
+			SaltBytes: len(k.salt), KeyBytes: k.dkLen, Params: vault.ParamsRecorded,
+		},
+		Cipher: vault.Cipher{Algorithm: vault.AES128CTR, NonceBytes: len(k.iv), DataBytes: len(k.ciphertext)},
 	}
 }

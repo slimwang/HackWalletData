@@ -17,8 +17,8 @@ var ErrCandidateRejected = errors.New("candidate rejected")
 // Encrypted is a parsed but still-sealed vault: described without a password, unlocked with one. Unlock must be
 // safe to call concurrently, as recovery tries several candidates at once.
 type Encrypted interface {
-	// Inspect describes how the vault is encrypted, from the record alone.
-	Inspect() any
+	// Describe reports how the vault is encrypted, from the record alone.
+	Describe() Description
 
 	// Unlock returns the vault's checksum-valid mnemonics, or ErrCandidateRejected when password is wrong.
 	Unlock(password string) ([]string, error)

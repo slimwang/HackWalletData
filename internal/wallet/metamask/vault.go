@@ -2,20 +2,14 @@ package metamask
 
 import (
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
+	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
 	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
 )
 
 type parsedVault struct {
 	cipher passworder.Vault
-}
-
-type inspection struct {
-	KDF        string `json:"kdf"`
-	Iterations int    `json:"iterations"`
-	Cipher     string `json:"cipher"`
-	IVBytes    int    `json:"iv_bytes"`
-	DataBytes  int    `json:"data_bytes"`
+	params vault.ParamSource // where cipher.Iterations came from
 }
 
 func parse(raw []byte) (parsedVault, error) {
@@ -23,19 +17,17 @@ func parse(raw []byte) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, err
 	}
+	params := vault.ParamsRecorded
 	if cipher.Iterations <= 0 {
-		cipher.Iterations = legacyIterations
+		cipher.Iterations, params = legacyIterations, vault.ParamsDefault
 	}
-	return parsedVault{cipher: cipher}, nil
+	return parsedVault{cipher: cipher, params: params}, nil
 }
 
-func (v parsedVault) Inspect() any {
-	return inspection{
-		KDF:        "pbkdf2-sha256",
-		Iterations: v.cipher.Iterations,
-		Cipher:     "aes-256-gcm",
-		IVBytes:    len(v.cipher.IV),
-		DataBytes:  len(v.cipher.Data),
+func (v parsedVault) Describe() vault.Description {
+	return vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers:         []vault.Layer{v.cipher.Layer("vault", v.params)},
 	}
 }
 

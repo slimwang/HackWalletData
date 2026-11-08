@@ -19,14 +19,14 @@ import (
 )
 
 // Coinbase does not record its iteration count, so it comes from the distributed extension. A change on
-// Coinbase's side looks like a wrong password, so Inspect labels it assumed.
+// Coinbase's side looks like a wrong password, so Describe reports it as assumed.
 const (
-	iterations    = 300000
-	assumedSource = "assumed-from-extension-code"
+	iterations = 300000
 
 	mnemonicAccountPrefix = "mnemonic/"
 	saltBytes             = 32
 	ivBytes               = 12
+	keyBytes              = 32 // AES-256
 )
 
 // envelope is the raw vault this build records: the IndexedDB record exactly as stored.
@@ -55,15 +55,10 @@ type parsedVault struct {
 	secrets []secret
 }
 
-type inspection struct {
-	KDF              string `json:"kdf"`
-	Iterations       int    `json:"iterations"`
-	IterationsSource string `json:"iterations_source"`
-	Cipher           string `json:"cipher"`
-	EncryptedSecrets int    `json:"encrypted_secrets"`
-	MnemonicAccounts int    `json:"mnemonic_accounts"`
-	SaltBytes        int    `json:"salt_bytes"`
-	IVBytes          int    `json:"iv_bytes"`
+// secretCounts is what inspect reports beside the one layer every secret shares.
+type secretCounts struct {
+	EncryptedSecrets int `json:"encrypted_secrets"`
+	MnemonicSecrets  int `json:"mnemonic_secrets"`
 }
 
 func parse(raw []byte) (parsedVault, error) {
@@ -124,7 +119,7 @@ func (s secret) holdsMnemonic() bool {
 }
 
 func (s secret) open(password string) ([]byte, error) {
-	key, err := pbkdf2.Key(sha256.New, password, s.salt, iterations, 32)
+	key, err := pbkdf2.Key(sha256.New, password, s.salt, iterations, keyBytes)
 	if err != nil {
 		return nil, fmt.Errorf("derive key: %w", err)
 	}
@@ -144,24 +139,26 @@ func (s secret) open(password string) ([]byte, error) {
 	return plaintext, nil
 }
 
-func (v parsedVault) Inspect() any {
-	details := inspection{
-		KDF:              "pbkdf2-sha256",
-		Iterations:       iterations,
-		IterationsSource: assumedSource,
-		Cipher:           "aes-256-gcm",
-		EncryptedSecrets: len(v.secrets),
-	}
-	if len(v.secrets) > 0 {
-		details.SaltBytes = len(v.secrets[0].salt)
-		details.IVBytes = len(v.secrets[0].iv)
-	}
+// Describe reports one layer for every secret, as parse holds them all to the same salt and nonce sizes.
+func (v parsedVault) Describe() vault.Description {
+	counts := secretCounts{EncryptedSecrets: len(v.secrets)}
 	for _, account := range v.secrets {
 		if account.holdsMnemonic() {
-			details.MnemonicAccounts++
+			counts.MnemonicSecrets++
 		}
 	}
-	return details
+	return vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers: []vault.Layer{{
+			Name: "secret",
+			KDF: vault.KDF{
+				Algorithm: vault.PBKDF2SHA256, Iterations: iterations, SaltBytes: saltBytes, KeyBytes: keyBytes,
+				Params: vault.ParamsAssumed,
+			},
+			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: ivBytes},
+		}},
+		Details: counts,
+	}
 }
 
 // Unlock decrypts every mnemonic account; the password is wrong only if it opens none of them.

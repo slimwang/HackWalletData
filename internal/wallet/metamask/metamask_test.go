@@ -51,14 +51,21 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
-func TestInspect(t *testing.T) {
+func TestDescribe(t *testing.T) {
 	plaintext := wallettest.Keyrings(t, "HD Key Tree", wallettest.Mnemonic)
 	v := parseTestVault(t, wallettest.KeyringVault(t, "password", plaintext, 600000))
 
-	assert.Equal(t, inspection{
-		KDF: "pbkdf2-sha256", Iterations: 600000, Cipher: "aes-256-gcm",
-		IVBytes: len(wallettest.IV), DataBytes: len(plaintext) + 16,
-	}, v.Inspect())
+	assert.Equal(t, vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers: []vault.Layer{{
+			Name: "vault",
+			KDF: vault.KDF{
+				Algorithm: vault.PBKDF2SHA256, Iterations: 600000, SaltBytes: len(wallettest.Salt), KeyBytes: 32,
+				Params: vault.ParamsRecorded,
+			},
+			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: len(wallettest.IV), DataBytes: len(plaintext) + 16},
+		}},
+	}, v.Describe())
 }
 
 // Vaults written before MetaMask recorded key metadata were derived with legacyIterations.
@@ -70,6 +77,7 @@ func TestParseFallsBackToLegacyIterations(t *testing.T) {
 	v := parseTestVault(t, wallettest.JSON(t, fields))
 
 	assert.Equal(t, legacyIterations, v.cipher.Iterations)
+	assert.Equal(t, vault.ParamsDefault, v.Describe().Layers[0].KDF.Params, "a fallback is not reported as recorded")
 	got, err := v.Unlock("password")
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)

@@ -23,22 +23,30 @@ func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	return v
 }
 
-func TestUnlockAndInspect(t *testing.T) {
+func TestUnlockAndDescribe(t *testing.T) {
 	v := parseTestVault(t, makeTestEnvelope(t, "correct password", "seed-one", 1))
 
 	got, err := v.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	details, ok := v.Inspect().(inspection)
-	require.True(t, ok)
-	assert.Equal(t, "seed-one", details.SeedIdentifier)
-	assert.Equal(t, 2, details.Layers)
-	assert.Equal(t, boxInspection{
-		KDF: "scrypt", ScryptParamsSource: assumedSource, ScryptN: 4096, ScryptR: 8, ScryptP: 1, DerivedKeyBytes: 32,
-		Cipher: "xsalsa20-poly1305", NonceBytes: 24, EncryptedBytes: 32 + secretbox.Overhead,
-		MetadataIterations: 10000, MetadataDigest: "sha256",
-	}, details.MasterKey)
+	description := v.Describe()
+	require.Len(t, description.Layers, 2)
+	assert.Equal(t, vault.Layer{
+		Name: "master_key",
+		KDF: vault.KDF{
+			Algorithm: vault.Scrypt, N: 4096, R: 8, P: 1, SaltBytes: 16, KeyBytes: 32, Params: vault.ParamsAssumed,
+		},
+		Cipher: vault.Cipher{Algorithm: vault.XSalsa20Poly1305, NonceBytes: 24, DataBytes: 32 + secretbox.Overhead},
+	}, description.Layers[0])
+	assert.Equal(t, "seed", description.Layers[1].Name)
+	assert.Equal(t, seedDetails{
+		SeedIdentifier: "seed-one",
+		UnusedKDFMetadata: []unusedMetadata{
+			{Layer: "master_key", Iterations: 10000, Digest: "sha256"},
+			{Layer: "seed", Iterations: 10000, Digest: "sha256"},
+		},
+	}, description.Details)
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {

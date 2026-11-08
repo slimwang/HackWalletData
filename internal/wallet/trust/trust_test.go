@@ -29,25 +29,39 @@ func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	return v
 }
 
-func TestUnlockAndInspect(t *testing.T) {
+func TestUnlockAndDescribe(t *testing.T) {
 	v := parseTestVault(t, makeTestEnvelope(t, "correct password"))
 
 	got, err := v.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	details, ok := v.Inspect().(inspection)
-	require.True(t, ok)
-	assert.Equal(t, vault.AuthenticationPassword, details.Authentication)
-	assert.Equal(t, passwordInspection{KDF: "pbkdf2-hmac-sha512", Iterations: defaultPasswordIterations, DerivedKeyBytes: 512, SaltBytes: 32}, details.Password)
-	assert.Equal(t, "aes-256-gcm", details.Vault.Cipher)
-	assert.Equal(t, 16, details.Vault.IVBytes)
-	assert.Equal(t, 1, details.WalletLists)
-	require.Len(t, details.StoredKeys, 1)
-	assert.Equal(t, storedKeyInspection{
-		ID: "wallet-one", Type: "mnemonic", KDF: "scrypt", N: 1024, R: 8, P: 1, DKLen: 32, Cipher: "aes-128-ctr",
-		SaltBytes: 32, IVBytes: 16, DataBytes: len(wallettest.Mnemonic),
-	}, details.StoredKeys[0])
+	description := v.Describe()
+	assert.Equal(t, vault.AuthenticationPassword, description.Authentication)
+	require.Len(t, description.Layers, 3)
+	assert.Equal(t, vault.Layer{
+		Name: "unlock_secret",
+		KDF: vault.KDF{
+			Algorithm: vault.PBKDF2SHA512, Iterations: defaultPasswordIterations, SaltBytes: 32, KeyBytes: 512,
+			Params: vault.ParamsDefault,
+		},
+	}, description.Layers[0], "a record without a count reports the default it fell back to")
+	vaultLayer := description.Layers[1]
+	assert.Equal(t, vault.KDF{
+		Algorithm: vault.PBKDF2SHA256, Iterations: vaultIterations, SaltBytes: len(v.cipher.Salt), KeyBytes: 32,
+		Params: vault.ParamsAssumed,
+	}, vaultLayer.KDF)
+	assert.Equal(t, vault.AES256GCM, vaultLayer.Cipher.Algorithm)
+	assert.Equal(t, vault.Layer{
+		Name: "stored_key:wallet-one",
+		KDF: vault.KDF{
+			Algorithm: vault.Scrypt, N: 1024, R: 8, P: 1, SaltBytes: 32, KeyBytes: 32, Params: vault.ParamsRecorded,
+		},
+		Cipher: vault.Cipher{Algorithm: vault.AES128CTR, NonceBytes: 16, DataBytes: len(wallettest.Mnemonic)},
+	}, description.Layers[2])
+	assert.Equal(t, walletDetails{
+		WalletLists: 1, StoredKeys: []storedKeyInfo{{ID: "wallet-one", Type: "mnemonic"}},
+	}, description.Details)
 }
 
 // A wrong password must read as a rejected candidate, or recovery would stop trying the rest of the list.
@@ -76,7 +90,7 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 }
 
 // Trust Wallet records its own PBKDF2 iteration count and has raised it beyond the 20000 that 2.91.2 implied.
-// Recovery must follow the record, not the historical default, and Inspect must report what the record says.
+// Recovery must follow the record, not the historical default, and Describe must report what the record says.
 func TestPasswordIterationsFollowTheRecord(t *testing.T) {
 	const recorded = 21000
 	legacy := parseTestVault(t, makeTestEnvelope(t, "trust-password"))
@@ -85,9 +99,9 @@ func TestPasswordIterationsFollowTheRecord(t *testing.T) {
 	v := parseTestVault(t, buildTestEnvelope(t, "trust-password", recorded, 0, wallettest.Mnemonic))
 
 	assert.Equal(t, recorded, v.passwordIterations)
-	details, ok := v.Inspect().(inspection)
-	require.True(t, ok)
-	assert.Equal(t, recorded, details.Password.Iterations)
+	unlockSecret := v.Describe().Layers[0].KDF
+	assert.Equal(t, recorded, unlockSecret.Iterations)
+	assert.Equal(t, vault.ParamsRecorded, unlockSecret.Params)
 	_, err := v.Unlock("trust-password")
 	require.NoError(t, err)
 	_, err = v.Unlock("wrong-password")

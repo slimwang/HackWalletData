@@ -65,11 +65,15 @@ func TestUnlockADeviceBoundVault(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	assert.Equal(t, inspection{
-		KDF: "pbkdf2-sha256", Iterations: testIterations, Cipher: "aes-256-gcm",
-		IVBytes: len(wallettest.IV), DataBytes: len(v.cipher.Data), DeviceBound: true,
-		DeviceFactorVersion: 1, DeviceFactors: []string{"platform_os", "extension_id", "cpu_model"},
-	}, v.Inspect())
+	description := v.Describe()
+	require.Len(t, description.Layers, 1)
+	assert.Equal(t, vault.KDF{
+		Algorithm: vault.PBKDF2SHA256, Iterations: testIterations, SaltBytes: len(wallettest.Salt), KeyBytes: 32,
+		Params: vault.ParamsRecorded,
+	}, description.Layers[0].KDF)
+	assert.Equal(t, deviceBinding{
+		DeviceBound: true, FactorVersion: 1, Factors: []string{"platform_os", "extension_id", "cpu_model"},
+	}, description.Details)
 }
 
 func TestUnlockASHA512VaultWithoutDeviceBinding(t *testing.T) {
@@ -79,11 +83,10 @@ func TestUnlockASHA512VaultWithoutDeviceBinding(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	details, ok := v.Inspect().(inspection)
-	require.True(t, ok)
-	assert.Equal(t, "pbkdf2-sha512", details.KDF)
-	assert.False(t, details.DeviceBound)
-	assert.Empty(t, details.DeviceFactors)
+	description := v.Describe()
+	require.Len(t, description.Layers, 1)
+	assert.Equal(t, vault.PBKDF2SHA512, description.Layers[0].KDF.Algorithm)
+	assert.Equal(t, deviceBinding{}, description.Details)
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {

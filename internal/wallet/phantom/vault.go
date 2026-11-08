@@ -17,10 +17,8 @@ import (
 )
 
 // Phantom records kdf, iterations, digest, salt and nonce, but not its scrypt cost, so these come from the
-// distributed extension. A change on Phantom's side looks like a wrong password, so Inspect labels them assumed.
+// distributed extension. A change on Phantom's side looks like a wrong password, so Describe reports them assumed.
 const (
-	assumedSource = "assumed-from-extension-code"
-
 	scryptN         = 1 << 12
 	scryptR         = 8
 	scryptP         = 1
@@ -55,7 +53,6 @@ type box struct {
 	ciphertext []byte
 	nonce      [nonceBytes]byte
 	salt       []byte
-	kdf        string
 	iterations int    // recorded by Phantom but unused by scrypt
 	digest     string // likewise
 }
@@ -66,25 +63,17 @@ type parsedVault struct {
 	seed           box // sealed under the master key
 }
 
-type boxInspection struct {
-	KDF                string `json:"kdf"`
-	ScryptParamsSource string `json:"scrypt_params_source"`
-	ScryptN            int    `json:"scrypt_n"`
-	ScryptR            int    `json:"scrypt_r"`
-	ScryptP            int    `json:"scrypt_p"`
-	DerivedKeyBytes    int    `json:"derived_key_bytes"`
-	Cipher             string `json:"cipher"`
-	NonceBytes         int    `json:"nonce_bytes"`
-	EncryptedBytes     int    `json:"encrypted_bytes"`
-	MetadataIterations int    `json:"metadata_iterations"`
-	MetadataDigest     string `json:"metadata_digest"`
+// seedDetails is what inspect reports beside the two layers: the seed they seal, and the PBKDF2-style metadata
+// Phantom records on each layer although scrypt never reads it.
+type seedDetails struct {
+	SeedIdentifier    string           `json:"seed_identifier"`
+	UnusedKDFMetadata []unusedMetadata `json:"unused_kdf_metadata"`
 }
 
-type inspection struct {
-	SeedIdentifier string        `json:"seed_identifier"`
-	Layers         int           `json:"encryption_layers"`
-	MasterKey      boxInspection `json:"master_key"`
-	Seed           boxInspection `json:"seed"`
+type unusedMetadata struct {
+	Layer      string `json:"layer"`
+	Iterations int    `json:"iterations"`
+	Digest     string `json:"digest"`
 }
 
 func parse(raw []byte) (parsedVault, error) {
@@ -158,7 +147,7 @@ func decodeBox(text encryptedText) (box, error) {
 	if len(ciphertext) <= secretbox.Overhead {
 		return box{}, fmt.Errorf("ciphertext is %d bytes, too short for a secretbox", len(ciphertext))
 	}
-	sealed := box{ciphertext: ciphertext, salt: salt, kdf: text.KDF, iterations: text.Iterations, digest: text.Digest}
+	sealed := box{ciphertext: ciphertext, salt: salt, iterations: text.Iterations, digest: text.Digest}
 	copy(sealed.nonce[:], nonce)
 	return sealed, nil
 }
@@ -180,28 +169,30 @@ func (b box) open(password []byte) ([]byte, error) {
 	return plaintext, nil
 }
 
-func (b box) inspect() boxInspection {
-	return boxInspection{
-		KDF:                b.kdf,
-		ScryptParamsSource: assumedSource,
-		ScryptN:            scryptN,
-		ScryptR:            scryptR,
-		ScryptP:            scryptP,
-		DerivedKeyBytes:    derivedKeyBytes,
-		Cipher:             "xsalsa20-poly1305",
-		NonceBytes:         len(b.nonce),
-		EncryptedBytes:     len(b.ciphertext),
-		MetadataIterations: b.iterations,
-		MetadataDigest:     b.digest,
+func (b box) layer(name string) vault.Layer {
+	return vault.Layer{
+		Name: name,
+		KDF: vault.KDF{
+			Algorithm: vault.Scrypt, N: scryptN, R: scryptR, P: scryptP,
+			SaltBytes: len(b.salt), KeyBytes: derivedKeyBytes, Params: vault.ParamsAssumed,
+		},
+		Cipher: vault.Cipher{Algorithm: vault.XSalsa20Poly1305, NonceBytes: len(b.nonce), DataBytes: len(b.ciphertext)},
 	}
 }
 
-func (v parsedVault) Inspect() any {
-	return inspection{
-		SeedIdentifier: v.seedIdentifier,
-		Layers:         2,
-		MasterKey:      v.masterKey.inspect(),
-		Seed:           v.seed.inspect(),
+func (b box) unusedMetadata(name string) unusedMetadata {
+	return unusedMetadata{Layer: name, Iterations: b.iterations, Digest: b.digest}
+}
+
+// Describe reports the master key, which the password opens, then the seed, which the master key opens.
+func (v parsedVault) Describe() vault.Description {
+	return vault.Description{
+		Authentication: vault.AuthenticationPassword,
+		Layers:         []vault.Layer{v.masterKey.layer("master_key"), v.seed.layer("seed")},
+		Details: seedDetails{
+			SeedIdentifier:    v.seedIdentifier,
+			UnusedKDFMetadata: []unusedMetadata{v.masterKey.unusedMetadata("master_key"), v.seed.unusedMetadata("seed")},
+		},
 	}
 }
 

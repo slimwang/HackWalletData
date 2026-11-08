@@ -28,20 +28,21 @@ func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	return v
 }
 
-func TestUnlockAndInspect(t *testing.T) {
+func TestUnlockAndDescribe(t *testing.T) {
 	v := parseTestVault(t, makeTestVault(t, "correct password", 600000))
 
 	got, err := v.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	details, ok := v.Inspect().(inspection)
-	require.True(t, ok)
-	assert.Equal(t, "pbkdf2-sha256", details.KDF)
-	assert.Equal(t, 600000, details.Iterations)
-	assert.Equal(t, len(wallettest.Salt), details.SaltBytes)
-	assert.Equal(t, len(wallettest.IV), details.IVBytes)
-	assert.Equal(t, 16, details.AuthenticatorBytes)
+	description := v.Describe()
+	assert.Equal(t, vault.AuthenticationPassword, description.Authentication)
+	require.Len(t, description.Layers, 1)
+	assert.Equal(t, vault.KDF{
+		Algorithm: vault.PBKDF2SHA256, Iterations: 600000, SaltBytes: len(wallettest.Salt), KeyBytes: 32,
+		Params: vault.ParamsRecorded,
+	}, description.Layers[0].KDF)
+	assert.Equal(t, len(wallettest.IV), description.Layers[0].Cipher.NonceBytes)
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {

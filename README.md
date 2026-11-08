@@ -68,7 +68,37 @@ Every `error` and `partial` row makes the exit status `3`; `absent` never does. 
 hack-wallet-data inspect wallet-data.hwd
 ```
 
-Prints each vault's wallet, browser, profile, format, and parsed key-derivation parameters as JSON. No password is required and no recovery is attempted.
+Prints the bundle as JSON, every vault described in the same terms whatever its wallet: its authentication method, then its encryption layers in unlock order, each a key derivation (algorithm, cost, salt and key size) and the cipher the derived key opens. Wallet-specific facts, such as OKX's device binding or the Trust Wallet StoredKeys, follow under `details`. No password is required and no recovery is attempted.
+
+```json
+{
+    "id": "vault-…",
+    "wallet": "metamask",
+    "browser": "chrome",
+    "profile": "Default",
+    "format": "metamask-keyring-controller-vault-v1",
+    "authentication": "password",
+    "layers": [
+        {
+            "name": "vault",
+            "kdf": {
+                "algorithm": "pbkdf2-sha256",
+                "iterations": 600000,
+                "salt_bytes": 32,
+                "key_bytes": 32,
+                "params": "recorded"
+            },
+            "cipher": {
+                "algorithm": "aes-256-gcm",
+                "nonce_bytes": 16,
+                "data_bytes": 3100
+            }
+        }
+    ]
+}
+```
+
+Each key derivation says where its cost parameters come from: `recorded` in the vault, a `default` the wallet used before it recorded them, or `assumed` from the extension's code because the wallet never records them.
 
 ### restore — recover mnemonics offline
 
@@ -128,7 +158,7 @@ Recovery (restore):
 .hwd -> Wallet.Parse, once per vault -> vault.Encrypted.Unlock(candidate) -> checksum-valid mnemonic
 ```
 
-- `internal/vault` defines the shared vocabulary every other package speaks: the `vault.Record` a bundle holds, the `vault.Encrypted` interface a parsed vault satisfies (`Inspect` describes it, `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
+- `internal/vault` defines the shared vocabulary every other package speaks: the `vault.Record` a bundle holds, the `vault.Encrypted` interface a parsed vault satisfies (`Describe` reports it as a `vault.Description` of layers, key derivations, and ciphers; `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
 - `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles and knows where each wallet extension keeps its storage, without copying, parsing, or decrypting anything.
 - `internal/snapshot` copies each planned LevelDB directory into a private temporary directory, retrying while the browser writes to it, and removes the copies once that browser's extractions are done.
 - `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its records by.
@@ -163,7 +193,7 @@ go vet ./...
 
 ## Wallet versions and parameter drift
 
-Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-derivation parameter changes what recovery must do. Where the parameter is recorded alongside the vault, HackWalletData reads it: MetaMask, OKX, Binance, and Trust are all driven by the stored value. Phantom does not record its scrypt cost parameters and Coinbase does not record its iteration count, so for those two the values are read from the distributed extension instead. `inspect` reports which case applies, and never presents an assumed value as an observed one.
+Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-derivation parameter changes what recovery must do. Where the parameter is recorded alongside the vault, HackWalletData reads it: MetaMask, OKX, Binance, and Trust are all driven by the stored value. Phantom does not record its scrypt cost parameters and Coinbase does not record its iteration count, so for those two the values are read from the distributed extension instead. `inspect` reports which case applies in each key derivation's `params` (`recorded`, `default`, or `assumed`), and never presents an assumed value as an observed one.
 
 A parameter this build does not follow rejects every password candidate exactly as a wrong password does. `restore` says so when candidates are exhausted, rather than letting the result read as a wrong-password list. Trust Wallet has already done this once, raising its vault count from 20000 to 210000 while leaving the Wallet Core StoredKey at 20000, so a single profile now carries both.
 
