@@ -18,7 +18,7 @@ func TestChromeIsSupportedOnEveryReleasePlatform(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestDefaultUserDataDirMatchesChromeOnThisOS(t *testing.T) {
+func TestDefaultUserDataDirPathMatchesChromeOnThisOS(t *testing.T) {
 	chrome, ok := Lookup("chrome")
 	require.True(t, ok)
 	want := map[string]string{
@@ -27,7 +27,7 @@ func TestDefaultUserDataDirMatchesChromeOnThisOS(t *testing.T) {
 		"windows": filepath.Join("Google", "Chrome", "User Data"),
 	}[runtime.GOOS]
 
-	got, err := chrome.DefaultUserDataDir()
+	got, err := chrome.DefaultUserDataDirPath()
 
 	require.NoError(t, err)
 	assert.True(t, filepath.IsAbs(got), got)

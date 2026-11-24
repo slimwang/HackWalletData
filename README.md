@@ -41,7 +41,7 @@ hack-wallet-data archive -b chrome -p /path/to/user-data-dir -o case.hwd
 ```
 
 - `-b, --browser` selects the browser (`all` by default).
-- `-p, --profile-path` reads a specific user data directory instead of the installed default — how a controlled test profile is collected without touching a daily browser profile. It requires a single `-b`.
+- `-p, --profile-path` reads a specific user data directory instead of the installed default — how a controlled test profile is collected without touching a daily browser profile. A profile directory, the Profile Path that `chrome://version` shows, reads that one profile alone. It requires a single `-b`.
 - `-w, --wallet` restricts the wallets, e.g. `-w metamask,trust`.
 - `-o, --output` sets the bundle path (default `wallet-data.hwd`); an existing file is refused before any profile is read.
 
@@ -159,7 +159,7 @@ Recovery (restore):
 ```
 
 - `internal/vault` defines the shared vocabulary every other package speaks: the `vault.Record` a bundle holds, the `vault.Encrypted` interface a parsed vault satisfies (`Describe` reports it as a `vault.Description` of layers, key derivations, and ciphers; `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
-- `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles and knows where each wallet extension keeps its storage, without copying, parsing, or decrypting anything.
+- `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles, knows where each wallet extension keeps its storage, and opens a copy of that storage in the key order Chrome wrote it, without copying, parsing, or decrypting anything.
 - `internal/snapshot` copies one user data dir's planned LevelDB directories into a private temporary directory, retrying while the browser writes to them, and removes the copies once that dir's extractions are done.
 - `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its records by.
 - `internal/wallet` is the registry and the single place a new wallet is registered; the CLI never names a wallet directly. Like the browser table, it is one row per wallet, assembled from that wallet package's name, extension ID, storage kind, and format, and its two functions: `Extract` reads raw vaults from an opened storage copy, and `Parse` turns one into a `vault.Encrypted`.
@@ -169,7 +169,7 @@ Recovery (restore):
 - `internal/mnemonic` normalizes, checksum-validates, and deduplicates the phrases every wallet recovers.
 - `internal/bundle` reads, validates, and writes the `.hwd` file; `internal/recovery` tries candidates against each parsed vault in parallel, stopping at the first match or at Ctrl-C.
 - `internal/output` renders what the commands show (the archive summary table, inspect's JSON) and writes restore's result file; `internal/privatefile` writes every file that holds wallet material, owner-only, atomically, and never over an existing file.
-- `internal/app` runs the pipeline behind every command: `Archive` discovers, plans, captures, extracts, and writes the bundle in one call, as `Inspect` and `Restore` do for theirs. A browser's base package (`chromium`) is wired in at one table, so adding one never touches the pipeline's stages. `cmd/hack-wallet-data` only binds flags, renders output, and maps errors to exit codes.
+- `internal/app` runs the pipeline behind every command: `Archive` discovers, then plans, captures, and extracts one user data dir at a time, and writes the bundle in one call, as `Inspect` and `Restore` do for theirs. A browser's base package (`chromium`) is wired in at one switch per operation in `bases.go`, so adding one never touches the pipeline's stages. `cmd/hack-wallet-data` only binds flags, renders output, and maps errors to exit codes.
 - `internal/wallet/wallettest` builds the synthetic storage and vaults the wallet tests read.
 
 ## Exit codes

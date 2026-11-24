@@ -9,6 +9,6 @@ type UserDataDir struct {
 
 // Profile is one profile within a user data dir. Name is every vault's profile value and never a path.
 type Profile struct {
-	Name string
-	Dir  string // slash-separated, relative to UserDataDir.Path
+	Name         string
+	RelativePath string // slash-separated, relative to UserDataDir.Path
 }

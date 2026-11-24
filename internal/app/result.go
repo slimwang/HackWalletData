@@ -3,7 +3,6 @@ package app
 import (
 	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/bundle"
-	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
 // Outcome is how one extraction ended. It starts at 1, so a result whose outcome was never set does not read as ok.
@@ -31,31 +30,39 @@ func (o Outcome) String() string {
 	}
 }
 
-// Result is how one wallet's extraction from one profile ended, or why a whole browser's data could not be read
-// when Profile and Wallet are empty.
+// Result is how one extraction ended, named the way the bundle records it: browser, profile, and wallet names.
 type Result struct {
 	Browser string
 	Profile string
 	Wallet  string
 	Outcome Outcome
 	Vaults  int     // vaults extracted
-	Skipped []error // records the extractor found but could not read
+	Skipped []error // entries the wallet found but could not read
 	Err     error   // why the extraction failed, or why storage that is present held no vault
 }
 
-func newResult(dir browser.UserDataDir, profile browser.Profile, w wallet.Wallet, outcome Outcome, err error) Result {
-	return Result{Browser: dir.Browser.Name, Profile: profile.Name, Wallet: w.Name, Outcome: outcome, Err: err}
+func newResult(dir browser.UserDataDir, extraction Extraction, outcome Outcome, err error) Result {
+	return Result{
+		Browser: dir.Browser.Name, Profile: extraction.Profile.Name, Wallet: extraction.Wallet.Name, Outcome: outcome, Err: err,
+	}
 }
 
-// Summary is every result of a run, in output order: what was never extracted first, then each user data dir's
-// extractions.
+// DirFailure is a browser whose user data dir could not be read at all.
+type DirFailure struct {
+	Browser string
+	Err     error
+}
+
+// Summary is every outcome of a run: each dir that could not be read, then each dir's results, what was never
+// extracted before what was.
 type Summary struct {
-	Results []Result
+	DirFailures []DirFailure
+	Results     []Result
 }
 
-// failures counts the results that make a written bundle partial; absence is never one.
+// failures counts the outcomes that make a written bundle partial; absence is never one.
 func (s Summary) failures() int {
-	count := 0
+	count := len(s.DirFailures)
 	for _, result := range s.Results {
 		if result.Outcome == OutcomeError || result.Outcome == OutcomePartial {
 			count++
@@ -66,21 +73,21 @@ func (s Summary) failures() int {
 
 // Rows is the summary as the bundle keeps it and archive prints it: the one place its errors become text.
 func (s Summary) Rows() []bundle.SummaryRow {
-	rows := make([]bundle.SummaryRow, len(s.Results))
-	for i, result := range s.Results {
-		rows[i] = bundle.SummaryRow{
-			Browser: result.Browser,
-			Profile: result.Profile,
-			Wallet:  result.Wallet,
-			Outcome: result.Outcome.String(),
-			Vaults:  result.Vaults,
+	rows := make([]bundle.SummaryRow, 0, len(s.DirFailures)+len(s.Results))
+	for _, failure := range s.DirFailures {
+		rows = append(rows, bundle.SummaryRow{Browser: failure.Browser, Outcome: OutcomeError.String(), Detail: failure.Err.Error()})
+	}
+	for _, result := range s.Results {
+		row := bundle.SummaryRow{
+			Browser: result.Browser, Profile: result.Profile, Wallet: result.Wallet, Outcome: result.Outcome.String(), Vaults: result.Vaults,
 		}
 		if result.Err != nil {
-			rows[i].Detail = result.Err.Error()
+			row.Detail = result.Err.Error()
 		}
 		for _, err := range result.Skipped {
-			rows[i].Skipped = append(rows[i].Skipped, err.Error())
+			row.Skipped = append(row.Skipped, err.Error())
 		}
+		rows = append(rows, row)
 	}
 	return rows
 }

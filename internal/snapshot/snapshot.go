@@ -10,46 +10,46 @@ import (
 	"path/filepath"
 )
 
-// Dir is a private temporary directory holding copies of storage directories from one user data dir, each under
+// Snapshot is a private temporary directory holding copies of storage directories from one user data dir, each under
 // its path relative to that dir.
-type Dir struct {
+type Snapshot struct {
 	path   string
 	failed map[string]error // keyed by the cleaned relative path, so any spelling of a path finds its failure
 }
 
-// Capture copies each slash-separated path relative to root into a new private temporary directory, which Close
-// removes. A path that fails keeps its error for Path instead of stopping the rest. Only ctx stops the capture,
-// which then removes what it copied.
-func Capture(ctx context.Context, root string, paths []string) (*Dir, error) {
+// Capture copies each slash-separated path relative to the user data dir into a new private temporary directory,
+// which Close removes. A path that fails keeps its error for Path instead of stopping the rest. Only ctx stops the
+// capture, which then removes what it copied.
+func Capture(ctx context.Context, userDataDirPath string, relativePaths []string) (*Snapshot, error) {
 	tempDir, err := os.MkdirTemp("", "hwd-snapshot-*")
 	if err != nil {
 		return nil, fmt.Errorf("create snapshot dir: %w", err)
 	}
-	d := &Dir{path: tempDir, failed: make(map[string]error)}
-	captured := make(map[string]bool, len(paths))
-	for _, relativePath := range paths {
+	snapshot := &Snapshot{path: tempDir, failed: make(map[string]error)}
+	captured := make(map[string]bool, len(relativePaths))
+	for _, relativePath := range relativePaths {
 		if err := ctx.Err(); err != nil {
-			return nil, errors.Join(fmt.Errorf("capture: %w", err), d.Close())
+			return nil, errors.Join(fmt.Errorf("capture: %w", err), snapshot.Close())
 		}
 		local, err := localPath(relativePath)
 		if err != nil || captured[local] {
 			continue // Path reports the error of a path outside the snapshot
 		}
 		captured[local] = true
-		if err := d.capture(root, local); err != nil {
-			d.failed[local] = err
+		if err := snapshot.capture(userDataDirPath, local); err != nil {
+			snapshot.failed[local] = err
 		}
 	}
-	return d, nil
+	return snapshot, nil
 }
 
 // capture leaves no partial copy behind, so a failed directory is never read as a smaller database.
-func (d *Dir) capture(root, local string) error {
-	target := filepath.Join(d.path, local)
+func (s *Snapshot) capture(userDataDirPath, local string) error {
+	target := filepath.Join(s.path, local)
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(target), err)
 	}
-	if err := copyDir(filepath.Join(root, local), target); err != nil {
+	if err := copyDir(filepath.Join(userDataDirPath, local), target); err != nil {
 		_ = os.RemoveAll(target)
 		return err
 	}
@@ -58,15 +58,15 @@ func (d *Dir) capture(root, local string) error {
 
 // Path returns the copy of relativePath. It reports fs.ErrNotExist for a path never captured or gone before
 // Capture reached it, and otherwise the error its copy failed with.
-func (d *Dir) Path(relativePath string) (string, error) {
+func (s *Snapshot) Path(relativePath string) (string, error) {
 	local, err := localPath(relativePath)
 	if err != nil {
 		return "", err
 	}
-	if err, ok := d.failed[local]; ok {
+	if err, ok := s.failed[local]; ok {
 		return "", err
 	}
-	copied := filepath.Join(d.path, local)
+	copied := filepath.Join(s.path, local)
 	if _, err := os.Lstat(copied); err != nil {
 		return "", err
 	}
@@ -74,9 +74,9 @@ func (d *Dir) Path(relativePath string) (string, error) {
 }
 
 // Close removes every copy.
-func (d *Dir) Close() error {
-	if err := os.RemoveAll(d.path); err != nil {
-		return fmt.Errorf("remove snapshot dir %s: %w", d.path, err)
+func (s *Snapshot) Close() error {
+	if err := os.RemoveAll(s.path); err != nil {
+		return fmt.Errorf("remove snapshot dir %s: %w", s.path, err)
 	}
 	return nil
 }

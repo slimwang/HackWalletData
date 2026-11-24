@@ -5,34 +5,28 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// discover finds each selected browser's user data dir, keeping only the profiles where a supported wallet keeps
-// storage. A browser whose data cannot be read becomes an error result, so it is reported rather than taken as
-// absent.
-func discover(options ArchiveOptions) ([]browser.UserDataDir, []Result) {
-	var (
-		dirs   []browser.UserDataDir
-		failed []Result
-	)
-	for _, b := range options.Browsers {
-		found, err := discoverBrowser(b, options.UserDataDir)
-		dirs = append(dirs, withWalletStorage(found)...)
+// Discovery is every user data dir that holds wallet storage, and each browser whose data could not be read, which
+// is reported rather than taken as absence.
+type Discovery struct {
+	Dirs        []browser.UserDataDir
+	DirFailures []DirFailure
+}
+
+func discover(browsers []browser.Browser, profilePath string) Discovery {
+	var discovery Discovery
+	for _, targetBrowser := range browsers {
+		dirs, err := discoverBrowser(targetBrowser, profilePath)
+		discovery.Dirs = append(discovery.Dirs, dropProfilesWithoutStorage(dirs)...)
 		if err != nil {
-			failed = append(failed, Result{Browser: b.Name, Outcome: OutcomeError, Err: err})
+			discovery.DirFailures = append(discovery.DirFailures, DirFailure{Browser: targetBrowser.Name, Err: err})
 		}
 	}
-	return dirs, failed
+	return discovery
 }
 
-func discoverBrowser(b browser.Browser, userDataDir string) ([]browser.UserDataDir, error) {
-	e, err := engineOf(b)
-	if err != nil {
-		return nil, err
-	}
-	return e.discover(b, userDataDir)
-}
-
-// withWalletStorage drops profiles where no supported wallet keeps storage, but keeps unreadable ones.
-func withWalletStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
+// dropProfilesWithoutStorage drops the profiles where no supported wallet keeps storage, and a dir left with none. It
+// keeps a profile whose storage cannot be checked, so the failure is reported.
+func dropProfilesWithoutStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
 	var kept []browser.UserDataDir
 	for _, dir := range dirs {
 		var profiles []browser.Profile
@@ -50,8 +44,8 @@ func withWalletStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
 }
 
 func hasWalletStorage(dir browser.UserDataDir, profile browser.Profile) bool {
-	for _, w := range wallet.All() {
-		if _, ok, err := locate(dir, profile, w); ok || err != nil {
+	for _, supported := range wallet.All() {
+		if _, present, err := locateStorage(dir, profile, supported); present || err != nil {
 			return true
 		}
 	}

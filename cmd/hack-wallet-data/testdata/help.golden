@@ -37,7 +37,7 @@ Flags:
   -b, --browser string        target browser: all|chrome (default "all")
   -h, --help                  help for archive
   -o, --output string         bundle path; refuses to overwrite (default "wallet-data.hwd")
-  -p, --profile-path string   user data directory; requires a single -b
+  -p, --profile-path string   user data dir, or a profile dir from chrome://version; requires a single -b
   -w, --wallet string         wallets: all|binance|coinbase|metamask|okx|phantom|trust (default "all")
 
 Global Flags:

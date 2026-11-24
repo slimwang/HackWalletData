@@ -43,7 +43,7 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	if err != nil {
 		return RestoreOptions{}, Usagef("%v", err)
 	}
-	wallets, err := selectWallets(flags.Wallet)
+	wallets, err := parseWallets(flags.Wallet)
 	if err != nil {
 		return RestoreOptions{}, err
 	}

@@ -25,16 +25,16 @@ const (
 	Chromium Base = iota + 1
 )
 
-// Platform is one OS's half of a Browser; one without a UserDataDir means the browser is not supported there.
+// Platform is one OS's half of a Browser; one without a UserDataDirRelativePath means the browser is not supported there.
 type Platform struct {
-	UserDataDir string // slash-separated, relative to the OS's user data root (see userDataRoot)
+	UserDataDirRelativePath string // slash-separated, relative to the OS's user data root (see userDataRoot)
 }
 
 // Supported returns the browsers of the running OS, in table order.
 func Supported() []Browser {
 	var out []Browser
 	for _, browser := range browsers {
-		if browser.Platform().UserDataDir != "" {
+		if browser.Platform().UserDataDirRelativePath != "" {
 			out = append(out, browser)
 		}
 	}
@@ -62,9 +62,9 @@ func Lookup(name string) (Browser, bool) {
 	return Browser{}, false
 }
 
-// DefaultUserDataDir is where the browser keeps its profiles on this OS when -p does not say otherwise.
-func (b Browser) DefaultUserDataDir() (string, error) {
-	relativePath := b.Platform().UserDataDir
+// DefaultUserDataDirPath is where the browser keeps its profiles on this OS when -p does not say otherwise.
+func (b Browser) DefaultUserDataDirPath() (string, error) {
+	relativePath := b.Platform().UserDataDirRelativePath
 	if relativePath == "" {
 		return "", errors.New(b.Name + " is not supported on this OS")
 	}

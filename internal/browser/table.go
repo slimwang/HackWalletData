@@ -4,8 +4,8 @@ package browser
 var browsers = []Browser{
 	{
 		Name: "chrome", DisplayName: "Chrome", Base: Chromium,
-		Darwin:  Platform{UserDataDir: "Google/Chrome"},
-		Linux:   Platform{UserDataDir: "google-chrome"},
-		Windows: Platform{UserDataDir: "Google/Chrome/User Data"},
+		Darwin:  Platform{UserDataDirRelativePath: "Google/Chrome"},
+		Linux:   Platform{UserDataDirRelativePath: "google-chrome"},
+		Windows: Platform{UserDataDirRelativePath: "Google/Chrome/User Data"},
 	},
 }

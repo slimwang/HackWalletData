@@ -28,9 +28,9 @@ func newArchiveCmd() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVarP(&flags.Browser, "browser", "b", "all", "target browser: all|"+strings.Join(browser.Names(), "|"))
-	f.StringVarP(&flags.ProfilePath, "profile-path", "p", "", "user data directory; requires a single -b")
+	f.StringVarP(&flags.ProfilePath, "profile-path", "p", "", "user data dir, or a profile dir from chrome://version; requires a single -b")
 	f.StringVarP(&flags.Wallet, "wallet", "w", "all", "wallets: all|"+strings.Join(wallet.Names(), "|"))
-	f.StringVarP(&flags.Output, "output", "o", "wallet-data.hwd", "bundle path; refuses to overwrite")
+	f.StringVarP(&flags.OutputPath, "output", "o", "wallet-data.hwd", "bundle path; refuses to overwrite")
 	return cmd
 }
 
@@ -41,8 +41,8 @@ func runArchive(ctx context.Context, stderr io.Writer, flags app.ArchiveFlags) e
 	}
 	version, _, _ := versionInfo()
 	summary, err := app.Archive(ctx, options, version)
-	if ctx.Err() == nil && len(summary.Results) > 0 {
-		if printErr := output.WriteSummary(stderr, summary.Rows()); printErr != nil {
+	if rows := summary.Rows(); ctx.Err() == nil && len(rows) > 0 {
+		if printErr := output.WriteSummary(stderr, rows); printErr != nil {
 			log.Warnf("print summary: %v", printErr)
 		}
 	}
