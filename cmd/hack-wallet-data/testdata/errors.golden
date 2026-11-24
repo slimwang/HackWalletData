@@ -1,0 +1,68 @@
+$ hack-wallet-data nosuch
+[ERR] unknown command "nosuch" for "hack-wallet-data"
+[exit 2]
+
+$ hack-wallet-data archiv
+[ERR] unknown command "archiv" for "hack-wallet-data"; did you mean archive?
+[exit 2]
+
+$ hack-wallet-data archive --nosuch
+[ERR] unknown flag: --nosuch
+[exit 2]
+
+$ hack-wallet-data archive extra
+[ERR] archive accepts no positional arguments
+[exit 2]
+
+$ hack-wallet-data archive -b nosuch
+[ERR] unknown browser "nosuch", available: all|chrome
+[exit 2]
+
+$ hack-wallet-data archive -w metamask,nosuch
+[ERR] unknown wallet "nosuch", available: all|binance|coinbase|metamask|okx|phantom|trust
+[exit 2]
+
+$ hack-wallet-data archive -w " , "
+[ERR] no wallets selected
+[exit 2]
+
+$ hack-wallet-data archive -p somewhere
+[ERR] -p needs a single -b; collecting the operator's own profile is never implied
+[exit 2]
+
+$ hack-wallet-data archive -o ""
+[ERR] -o needs a bundle path
+[exit 2]
+
+$ hack-wallet-data inspect
+[ERR] inspect needs exactly one <bundle.hwd>
+[exit 2]
+
+$ hack-wallet-data inspect a.hwd b.hwd
+[ERR] inspect needs exactly one <bundle.hwd>
+[exit 2]
+
+$ hack-wallet-data restore
+[ERR] restore needs exactly one <bundle.hwd>
+[exit 2]
+
+$ hack-wallet-data restore case.hwd --password p -f xml
+[ERR] unknown format "xml", available: json|csv
+[exit 2]
+
+$ hack-wallet-data restore case.hwd --password p -w nosuch
+[ERR] unknown wallet "nosuch", available: all|binance|coinbase|metamask|okx|phantom|trust
+[exit 2]
+
+$ hack-wallet-data restore case.hwd --password p --password-file passwords.txt
+[ERR] --password and --password-file are mutually exclusive
+[exit 2]
+
+$ hack-wallet-data restore case.hwd
+[ERR] password is required; use --password or --password-file when stdin is not a terminal
+[exit 1]
+
+$ hack-wallet-data version extra
+[ERR] version accepts no positional arguments
+[exit 2]
+

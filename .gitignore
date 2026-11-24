@@ -22,6 +22,7 @@
 !/docs/*.md
 !/internal/wallet/*/testdata/*.json
 !/internal/wallet/*/testdata/README.md
+!**/testdata/*.golden
 !*.go
 !go.mod
 !go.sum

@@ -1,0 +1,43 @@
+$ hack-wallet-data inspect <bundle>
+{
+  "schema_version": 1,
+  "tool_version": "<tool_version>",
+  "vaults": [
+    {
+      "id": "vault-74a0fb5f6eb16d90",
+      "wallet": "metamask",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "metamask-v1",
+      "authentication": "password",
+      "layers": [
+        {
+          "name": "vault",
+          "kdf": {
+            "algorithm": "pbkdf2-sha256",
+            "iterations": 10000,
+            "salt_bytes": 32,
+            "key_bytes": 32,
+            "params": "recorded"
+          },
+          "cipher": {
+            "algorithm": "aes-256-gcm",
+            "nonce_bytes": 16,
+            "data_bytes": 156
+          }
+        }
+      ]
+    },
+    {
+      "id": "vault-3469aafebc10a2d5",
+      "wallet": "netscape-wallet",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "netscape-wallet-v1",
+      "error": "wallet \"netscape-wallet\" is not supported by this build"
+    }
+  ]
+}
+[WRN] parsed 1 of 2 vault records
+[exit 3]
+

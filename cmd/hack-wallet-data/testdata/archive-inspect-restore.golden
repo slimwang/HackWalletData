@@ -1,0 +1,239 @@
+$ hack-wallet-data archive -b chrome -p <user-data-dir> -o <bundle>
+[INF] Extracting Chrome...
+[INF] Archived 2 vault(s) to <bundle>
+Browser  Profile  Wallet    Result  Vaults  Detail
+chrome   Default  coinbase  absent  0       
+chrome   Default  okx       absent  0       
+chrome   Default  trust     absent  0       
+chrome   Default  binance   ok      1       
+chrome   Default  metamask  ok      1       
+chrome   Default  phantom   absent  0       no vault in extension storage: no .phantom-labs.encryption.encryptionKey record
+[exit 0]
+
+--- bundle
+{
+  "schema_version": 1,
+  "tool_version": "<tool_version>",
+  "created_at": "<created_at>",
+  "vaults": [
+    {
+      "id": "vault-7504f5632852196a",
+      "wallet": "binance",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "binance-keyring-vault-v1",
+      "raw_vault": {
+        "data": "TLwlBflgwI6by4gN806ndO9nCs8ZFsD2BHQxEal0q/PvmKTXivVEMFQcL1sFO6CLoqEK7UkeVd1l8HT4qwO9EZ34P74RjnV6192E65GM7DrhTTNPdd9oYWKyOYzmxtnVj+ozR8L0GF5iUpBRMq0l3Xp6c+EKlqe1c1CLnjyZDilTVC3q4qFxOwkS9bfmeNrHuDmF",
+        "iv": "MDEyMzQ1Njc4OWFiY2RlZg==",
+        "keyMetadata": {
+          "algorithm": "PBKDF2",
+          "params": {
+            "iterations": 10000
+          }
+        },
+        "salt": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      }
+    },
+    {
+      "id": "vault-16e053f2d2f26bc1",
+      "wallet": "metamask",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "metamask-keyring-controller-vault-v1",
+      "raw_vault": {
+        "data": "844Dt3Y6Q1UPIbmSYZgurbSB278/cNPbvcgs4r1uD3cZ0UkQrwd+dK1RfsNlV3Bl8o1395DjCA6p1hkixwL2/feQhau9vX/uGpeX6j4h9PNWcwestganQ01zEUukazsAoxJ1w6HwT/KW03yJUH4pKYkXA/h2dABXmIdmrpzILvY5xJX6naPrbc72HURLCAINHqzskid+misXm7ju",
+        "iv": "MDEyMzQ1Njc4OWFiY2RlZg==",
+        "keyMetadata": {
+          "algorithm": "PBKDF2",
+          "params": {
+            "iterations": 10000
+          }
+        },
+        "salt": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      }
+    }
+  ],
+  "summary": [
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "coinbase",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "okx",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "trust",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "binance",
+      "outcome": "ok",
+      "vaults": 1
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "metamask",
+      "outcome": "ok",
+      "vaults": 1
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "phantom",
+      "outcome": "absent",
+      "vaults": 0,
+      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey record"
+    }
+  ]
+}
+
+$ hack-wallet-data inspect <bundle>
+{
+  "schema_version": 1,
+  "tool_version": "<tool_version>",
+  "vaults": [
+    {
+      "id": "vault-7504f5632852196a",
+      "wallet": "binance",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "binance-keyring-vault-v1",
+      "authentication": "password",
+      "layers": [
+        {
+          "name": "vault",
+          "kdf": {
+            "algorithm": "pbkdf2-sha256",
+            "iterations": 10000,
+            "salt_bytes": 32,
+            "key_bytes": 32,
+            "params": "recorded"
+          },
+          "cipher": {
+            "algorithm": "aes-256-gcm",
+            "nonce_bytes": 16,
+            "data_bytes": 147
+          }
+        }
+      ]
+    },
+    {
+      "id": "vault-16e053f2d2f26bc1",
+      "wallet": "metamask",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "metamask-keyring-controller-vault-v1",
+      "authentication": "password",
+      "layers": [
+        {
+          "name": "vault",
+          "kdf": {
+            "algorithm": "pbkdf2-sha256",
+            "iterations": 10000,
+            "salt_bytes": 32,
+            "key_bytes": 32,
+            "params": "recorded"
+          },
+          "cipher": {
+            "algorithm": "aes-256-gcm",
+            "nonce_bytes": 16,
+            "data_bytes": 156
+          }
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "coinbase",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "okx",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "trust",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "binance",
+      "outcome": "ok",
+      "vaults": 1
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "metamask",
+      "outcome": "ok",
+      "vaults": 1
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "phantom",
+      "outcome": "absent",
+      "vaults": 0,
+      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey record"
+    }
+  ]
+}
+[exit 0]
+
+$ hack-wallet-data restore <bundle> --password-file <both-passwords> -d <full-results>
+[INF] wrote 2 recovered mnemonic(s) to <full-results>
+[exit 0]
+
+--- full results: mnemonic.json
+[
+  {
+    "vault_id": "vault-7504f5632852196a",
+    "wallet": "binance",
+    "browser": "chrome",
+    "profile": "Default",
+    "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  },
+  {
+    "vault_id": "vault-16e053f2d2f26bc1",
+    "wallet": "metamask",
+    "browser": "chrome",
+    "profile": "Default",
+    "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  }
+]
+
+$ hack-wallet-data restore <bundle> --password-file <metamask-password> -f csv -d <partial-results>
+[WRN] binance/vault-7504f5632852196a was not recovered: no candidate matched
+[WRN]   no candidate decrypted it; either the password is absent from the list, or binance changed a key-derivation parameter this build does not follow
+[INF] wrote 1 recovered mnemonic(s) to <partial-results>
+[WRN] recovered 1 vault(s); 1 not recovered
+[exit 3]
+
+--- partial results: mnemonic.csv
+vault_id,wallet,browser,profile,mnemonic
+vault-16e053f2d2f26bc1,metamask,chrome,Default,abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
+
