@@ -150,27 +150,40 @@ Each wallet exposes a stable format tag, surfaced by `inspect`:
 ## Architecture
 
 ```text
-Collection (archive):
-ValidateArchive -> Archive: discover -> per user data dir: plan -> capture -> extract -> bundle
-                                                              snapshot -> Wallet.Extract -> bundle.Record -> .hwd
-
-Recovery (restore):
-.hwd -> Wallet.Parse, once per vault -> vault.Encrypted.Unlock(candidate) -> checksum-valid mnemonic
+archive:  discover -> for each user data dir: plan -> capture -> extract -> bundle records -> .hwd
+restore:  .hwd -> parse each vault once -> try the candidates against it -> checksum-valid mnemonics -> result file
 ```
 
-- `internal/vault` defines what a wallet package hands the pipeline: the `vault.Encrypted` interface a parsed vault satisfies (`Describe` reports it as a `vault.Description` of layers, key derivations, and ciphers; `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
-- `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles, knows where each wallet extension keeps its storage, and opens a copy of that storage in the key order Chrome wrote it, without copying, parsing, or decrypting anything.
-- `internal/snapshot` copies one user data dir's planned LevelDB directories into a private temporary directory, retrying while the browser writes to them, and removes the copies once that dir's extractions are done.
-- `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its entries by.
-- `internal/wallet` is the registry and the single place a new wallet is registered; the CLI never names a wallet directly. Like the browser table, it is one row per wallet, assembled from that wallet package's name, extension ID, storage kind, and format, and its two functions: `Extract` reads raw vaults from an opened storage copy, and `Parse` turns one into a `vault.Encrypted`.
-- Each wallet package owns its storage keys, vault format, and decryption, and never refers to another wallet: `metamask`, `binance`, `okx` (with device-factor capture), `phantom` (master key and seed, two layers), `trust` (vault, wallet lists, and Wallet Core StoredKeys), and `coinbase` (IndexedDB entry and V8 value parsing).
-- `internal/wallet/passworder` opens the `@metamask/browser-passworder` ciphertext MetaMask, Binance, OKX, and Trust share; `internal/wallet/keyring` reads the KeyringController keyrings it decrypts to for MetaMask, Binance, and OKX; `internal/wallet/storedjson` unwraps the JSON extensions persist inside a string.
-- Wallet packages parse third-party extension data with `encoding/json`, whose lenient semantics match what extensions write; the bundle, this tool's own format, is read strictly with `encoding/json/v2`. The two meet at `jsontext.Value`, the raw vault, and `.golangci.yml` keeps each side to its package.
-- `internal/mnemonic` normalizes, checksum-validates, and deduplicates the phrases every wallet recovers.
-- `internal/bundle` reads, validates, and writes the `.hwd` file and its `bundle.Record`s; `internal/recovery` tries candidates against one parsed vault in parallel, stopping at the first match or at Ctrl-C.
-- `internal/export` writes what the commands hand over as data (inspect's JSON, restore's result file); `internal/privatefile` writes every file that holds wallet material, owner-only, atomically, and never over an existing file.
-- `internal/app` runs the pipeline behind every command: `Archive` discovers, then plans, captures, and extracts one user data dir at a time, and writes the bundle in one call, as `Inspect` and `Restore` do for theirs. A browser's base package (`chromium`) is wired in at one switch per operation in `bases.go`, so adding one never touches the pipeline's stages. Each command returns what it did; `cmd/hack-wallet-data` binds flags, reads password candidates, prints every message and the archive summary table, and picks the exit code.
-- `internal/wallet/wallettest` builds the synthetic storage and vaults the wallet tests read.
+To follow a run, start at `internal/app/archive.go` and read it top to bottom; `internal/app/restore.go` is the way back. Each command is one `app` function that returns what it did, and `cmd/hack-wallet-data` prints it and picks the exit code.
+
+Imports point one way: `cmd` → `app` → the Chromium base and the wallet packages → shared packages. `internal/app` is the only package that knows both, and no wallet package imports another.
+
+```text
+cmd/hack-wallet-data                                     the CLI: flags, password candidates, every message, exit codes
+internal/app                                             one file per command, each read top to bottom
+internal/browser                                         the browser table, user data dirs, and profiles
+  chromium                                               where Chromium keeps profiles and extension storage, and how to open it
+internal/snapshot                                        private copies of extension storage, taken before anything reads it
+internal/wallet                                          the wallet registry: one row per supported wallet
+  binance, coinbase, metamask, okx, phantom, trust       one wallet each: its storage entries, vault format, and unlock
+  passworder, keyring, storedjson                        formats several wallets share
+  wallettest                                             synthetic storage and vaults for tests
+internal/vault                                           what a wallet hands the pipeline: a sealed vault and its description
+internal/bundle                                          the .hwd file and its records
+internal/recovery                                        password candidates against one sealed vault, in parallel
+internal/export                                          inspect's JSON and restore's result file
+internal/indexeddb, mnemonic, privatefile, log, golden   small helpers
+```
+
+Each word means one thing throughout the code:
+
+- A **browser** is a row of the browser table, and its **base** is what it is built on (Chromium).
+- A **user data dir** is a browser's data directory, and unqualified, "dir" means one. A **profile** is one profile inside it.
+- An **entry** is one key and value an extension keeps in its LevelDB storage. A **raw vault** is the encrypted JSON a wallet extracts from its entries.
+- An **extraction** is one wallet's storage in one profile, and a **snapshot** is the private copy of a dir's planned storage.
+- A **record** is one vault as the bundle keeps it, and a **candidate** is one password tried against it.
+
+Wallet packages parse third-party extension data with `encoding/json`, whose lenient semantics match what extensions write; the bundle, this tool's own format, is read strictly with `encoding/json/v2`. The two meet at `jsontext.Value`, the raw vault, and `.golangci.yml` keeps each side to its packages.
 
 ## Exit codes
 
