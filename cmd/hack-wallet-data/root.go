@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -25,7 +26,7 @@ const (
 // over the cobra wiring.
 func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	log.SetOutput(stderr)
-	root := newRootCmd(stdin)
+	root := newRootCommand(stdin)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -34,7 +35,7 @@ func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.W
 	if err == nil {
 		return exitOK
 	}
-	if _, ok := errors.AsType[*app.PartialError](err); ok {
+	if _, ok := errors.AsType[*partialError](err); ok {
 		log.Warnf("%v", err)
 		return exitPartial
 	}
@@ -45,20 +46,29 @@ func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.W
 	return exitFailure
 }
 
+// partialError marks a command that produced its result beside a failure; run maps it to exitPartial.
+type partialError struct{ message string }
+
+func (e *partialError) Error() string { return e.message }
+
+func partialf(format string, args ...any) error {
+	return &partialError{message: fmt.Sprintf(format, args...)}
+}
+
 // unknownCommand replaces cobra's own check, whose plain error could only be told apart by its text.
-func unknownCommand(cmd *cobra.Command, args []string) error {
+func unknownCommand(command *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
-	if suggestions := cmd.SuggestionsFor(args[0]); len(suggestions) > 0 {
-		return app.Usagef("unknown command %q for %q; did you mean %s?", args[0], cmd.CommandPath(), strings.Join(suggestions, " or "))
+	if suggestions := command.SuggestionsFor(args[0]); len(suggestions) > 0 {
+		return app.Usagef("unknown command %q for %q; did you mean %s?", args[0], command.CommandPath(), strings.Join(suggestions, " or "))
 	}
-	return app.Usagef("unknown command %q for %q", args[0], cmd.CommandPath())
+	return app.Usagef("unknown command %q for %q", args[0], command.CommandPath())
 }
 
-// newRootCmd builds the command tree. Commands write to cobra's out and err streams, which run sets; only restore
+// newRootCommand builds the command tree. Commands write to cobra's out and err streams, which run sets; only restore
 // reads stdin, whose terminal it needs for the password prompt.
-func newRootCmd(stdin *os.File) *cobra.Command {
+func newRootCommand(stdin *os.File) *cobra.Command {
 	var verbose bool
 	root := &cobra.Command{
 		Use:   "hack-wallet-data",
@@ -69,7 +79,7 @@ bundle offline on the analyst host.
 
 For authorized security research and defensive wallet recovery only.`,
 		Args:          unknownCommand,
-		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		RunE:          func(command *cobra.Command, _ []string) error { return command.Help() },
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRun: func(*cobra.Command, []string) {
@@ -83,10 +93,10 @@ For authorized security research and defensive wallet recovery only.`,
 	root.CompletionOptions.HiddenDefaultCmd = true
 
 	root.AddCommand(
-		newArchiveCmd(),
-		newInspectCmd(),
-		newRestoreCmd(stdin),
-		newVersionCmd(),
+		newArchiveCommand(),
+		newInspectCommand(),
+		newRestoreCommand(stdin),
+		newVersionCommand(),
 	)
 	return root
 }

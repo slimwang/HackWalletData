@@ -14,7 +14,6 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/golden"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
 	"github.com/slimwang/hackwalletdata/internal/wallet/phantom"
@@ -36,7 +35,7 @@ func screen(args []string, code int, stdout, stderr string) string {
 func TestHelpGolden(t *testing.T) {
 	var screens strings.Builder
 	for _, args := range [][]string{{"-h"}, {"archive", "-h"}, {"inspect", "-h"}, {"restore", "-h"}, {"version", "-h"}} {
-		code, stdout, stderr := exec(t, args...)
+		code, stdout, stderr := runCLI(t, args...)
 		screens.WriteString(screen(args, code, stdout, stderr))
 	}
 	golden.Assert(t, "help.golden", screens.String())
@@ -64,7 +63,7 @@ func TestUsageErrorsGolden(t *testing.T) {
 		{"restore", "case.hwd"},
 		{"version", "extra"},
 	} {
-		code, stdout, stderr := exec(t, args...)
+		code, stdout, stderr := runCLI(t, args...)
 		screens.WriteString(screen(args, code, stdout, stderr))
 	}
 	golden.Assert(t, "errors.golden", screens.String())
@@ -82,7 +81,7 @@ type recorder struct {
 
 func (r *recorder) run(args ...string) int {
 	r.t.Helper()
-	code, stdout, stderr := exec(r.t, args...)
+	code, stdout, stderr := runCLI(r.t, args...)
 	r.screens.WriteString(r.mask(screen(args, code, stdout, stderr)))
 	return code
 }
@@ -155,9 +154,9 @@ func TestArchiveInspectRestoreGolden(t *testing.T) {
 
 // A record of a wallet this build does not know still inspects, beside the ones it does.
 func TestInspectPartialGolden(t *testing.T) {
-	var records []vault.Record
+	var records []bundle.Record
 	for _, walletName := range []string{metamask.Name, "netscape-wallet"} {
-		record, err := vault.NewRecord(vault.Record{
+		record, err := bundle.NewRecord(bundle.Record{
 			Wallet: walletName, Browser: "chrome", Profile: "Default", Format: walletName + "-v1",
 			RawVault: makeTestVault(t, "password", 10000),
 		})

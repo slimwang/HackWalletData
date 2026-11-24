@@ -1,4 +1,4 @@
-package vault
+package bundle
 
 import (
 	"bytes"
@@ -9,9 +9,9 @@ import (
 	"fmt"
 )
 
-// Record is one encrypted wallet vault as the bundle keeps it. ID hashes the other identity fields with
-// the RFC 8785 canonical form of the raw vault, so it is a stable reference and the record's integrity check
-// at once, and no re-encoding of the same JSON (whitespace, escaping, member order) can break it.
+// Record is one encrypted wallet vault as the bundle keeps it. ID hashes the other identity fields with the RFC 8785
+// canonical form of the raw vault, so it is a stable reference and the record's integrity check at once, and no
+// re-encoding of the same JSON (whitespace, escaping, member order) can break it.
 type Record struct {
 	ID       string         `json:"id"`
 	Wallet   string         `json:"wallet"`

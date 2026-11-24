@@ -38,7 +38,7 @@ func TestExtractionOutcome(t *testing.T) {
 
 // The bundle keeps an error's text, never a code for it; skipped entries keep theirs beside the outcome.
 func TestSummaryRows(t *testing.T) {
-	summary := Summary{
+	summary := ArchiveSummary{
 		DirFailures: []DirFailure{{Browser: "chrome", Err: errors.New("permission denied")}},
 		Results: []Result{{
 			Browser: "chrome", Profile: "Default", Wallet: "trust",

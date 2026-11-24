@@ -1,5 +1,5 @@
-// Package vault is the vocabulary the wallet packages and the pipeline share: the record a bundle keeps, the sealed
-// vault a wallet parses it into, and the errors that tell a missing vault and a wrong password from a failure.
+// Package vault is what a wallet package hands the pipeline: the sealed vault it parses a raw vault into, how that vault
+// is encrypted, and the errors that tell a missing vault and a wrong password from a failure.
 package vault
 
 import (

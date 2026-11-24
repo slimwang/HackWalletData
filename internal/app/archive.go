@@ -7,8 +7,6 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/bundle"
-	"github.com/slimwang/hackwalletdata/internal/log"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
@@ -20,12 +18,13 @@ type ArchiveFlags struct {
 	OutputPath  string
 }
 
-// ArchiveOptions are archive's validated inputs.
+// ArchiveOptions are archive's validated inputs; the caller sets ToolVersion, which the bundle records.
 type ArchiveOptions struct {
 	Browsers    []browser.Browser
 	Wallets     []wallet.Wallet
 	ProfilePath string // a user data dir or one profile in it, for the one browser -b names; "" reads the default
 	BundlePath  string
+	ToolVersion string
 }
 
 // ValidateArchive checks every flag before any browser profile is read, so a bad flag fails fast.
@@ -50,14 +49,14 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 
 // Archive collects the selected wallets' vaults into one bundle at options.BundlePath, one user data dir at a time, so
 // at most one dir's copies are on disk. Its summary holds every outcome, whether or not a bundle was written; its
-// error means none was, or is a PartialError when the bundle was written beside a failed extraction.
-func Archive(ctx context.Context, options ArchiveOptions, toolVersion string) (Summary, error) {
+// error means none was.
+func Archive(ctx context.Context, options ArchiveOptions) (ArchiveSummary, error) {
 	discovery := discover(options.Browsers, options.ProfilePath)
-	summary := Summary{DirFailures: discovery.DirFailures}
+	summary := ArchiveSummary{DirFailures: discovery.DirFailures}
 	if len(discovery.Dirs) == 0 {
 		return summary, errors.New("no wallet extension storage found")
 	}
-	var records []vault.Record
+	var records []bundle.Record
 	for _, dir := range discovery.Dirs {
 		if err := ctx.Err(); err != nil {
 			return summary, fmt.Errorf("run stopped: %w", err)
@@ -72,12 +71,5 @@ func Archive(ctx context.Context, options ArchiveOptions, toolVersion string) (S
 	if len(records) == 0 {
 		return summary, errors.New("no supported wallet vault was extracted")
 	}
-	if err := bundle.Write(options.BundlePath, bundle.New(toolVersion, records, summary.Rows())); err != nil {
-		return summary, err
-	}
-	log.Infof("Archived %d vault(s) to %s", len(records), options.BundlePath)
-	if failures := summary.failures(); failures > 0 {
-		return summary, Partialf("%d extraction(s) failed or partial; see the summary", failures)
-	}
-	return summary, nil
+	return summary, bundle.Write(options.BundlePath, bundle.New(options.ToolVersion, records, summary.Rows()))
 }

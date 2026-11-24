@@ -1,4 +1,4 @@
-package output
+package export
 
 import (
 	"bytes"
@@ -11,32 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/slimwang/hackwalletdata/internal/bundle"
 )
-
-func TestWriteSummary(t *testing.T) {
-	row := func(walletName, outcome string, vaults int) bundle.SummaryRow {
-		return bundle.SummaryRow{Browser: "chrome", Profile: "Default", Wallet: walletName, Outcome: outcome, Vaults: vaults}
-	}
-	partial := row("trust", "partial", 1)
-	partial.Skipped = []string{`StoredKey "x" is not valid JSON`, `StoredKey "y" is not valid JSON`}
-	var buffer bytes.Buffer
-
-	require.NoError(t, WriteSummary(&buffer, []bundle.SummaryRow{
-		{Browser: "chrome", Outcome: "error", Detail: "permission denied"},
-		row("metamask", "ok", 1),
-		partial,
-		row("phantom", "absent", 0),
-	}))
-
-	assert.Equal(t, ""+
-		"Browser  Profile  Wallet    Result   Vaults  Detail\n"+
-		"chrome   -        -         error    0       permission denied\n"+
-		"chrome   Default  metamask  ok       1       \n"+
-		"chrome   Default  trust     partial  1       2 record(s) skipped: StoredKey \"x\" is not valid JSON\n"+
-		"chrome   Default  phantom   absent   0       \n", buffer.String())
-}
 
 // JSON v1 escaped these for HTML, which once made a written bundle differ from what its ID hashed.
 func TestWriteJSONIsIndentedAndKeepsHTMLCharacters(t *testing.T) {
@@ -63,7 +38,7 @@ func TestParseFormat(t *testing.T) {
 	require.ErrorContains(t, err, `unknown format "xml"`)
 }
 
-var recovered = []Recovered{{VaultID: "vault-1", Wallet: "metamask", Browser: "chrome", Profile: "Default", Mnemonic: "phrase"}}
+var recovered = []Mnemonic{{VaultID: "vault-1", Wallet: "metamask", Browser: "chrome", Profile: "Default", Mnemonic: "phrase"}}
 
 func TestWriteMnemonicsAsJSON(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "results")

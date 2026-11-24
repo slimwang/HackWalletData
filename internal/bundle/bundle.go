@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/slimwang/hackwalletdata/internal/privatefile"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
 // SchemaVersion is the .hwd format version this build writes and the only one it reads.
@@ -19,11 +18,11 @@ const SchemaVersion = 1
 
 // Bundle is the .hwd file archive writes on the origin host and inspect and restore read on the analyst host.
 type Bundle struct {
-	SchemaVersion int            `json:"schema_version"`
-	ToolVersion   string         `json:"tool_version"`
-	CreatedAt     time.Time      `json:"created_at"`
-	Vaults        []vault.Record `json:"vaults"`
-	Summary       []SummaryRow   `json:"summary,omitempty"`
+	SchemaVersion int          `json:"schema_version"`
+	ToolVersion   string       `json:"tool_version"`
+	CreatedAt     time.Time    `json:"created_at"`
+	Vaults        []Record     `json:"vaults"`
+	Summary       []SummaryRow `json:"summary,omitempty"`
 }
 
 // SummaryRow is one line of the archive summary, kept so whoever restores the bundle sees what collection missed.
@@ -39,7 +38,7 @@ type SummaryRow struct {
 }
 
 // New stamps a bundle of vaults and the archive summary with this build's schema and tool version.
-func New(toolVersion string, vaults []vault.Record, summary []SummaryRow) Bundle {
+func New(toolVersion string, vaults []Record, summary []SummaryRow) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
 		ToolVersion:   toolVersion,

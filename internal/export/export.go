@@ -1,6 +1,6 @@
-// Package output renders what the commands print and the result file restore writes. Nothing it renders carries a
-// password.
-package output
+// Package export writes what the commands hand over as data: the JSON inspect prints and the result file restore
+// writes. Nothing it writes carries a password.
+package export
 
 import (
 	"encoding/csv"
@@ -11,40 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"text/tabwriter"
 
-	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/privatefile"
 )
-
-// WriteSummary prints the archive summary as a table, one row per browser, profile, and wallet.
-func WriteSummary(w io.Writer, rows []bundle.SummaryRow) error {
-	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "Browser\tProfile\tWallet\tResult\tVaults\tDetail")
-	for _, row := range rows {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\n",
-			row.Browser, orDash(row.Profile), orDash(row.Wallet), row.Outcome, row.Vaults, detail(row))
-	}
-	return table.Flush()
-}
-
-func orDash(value string) string {
-	if value == "" {
-		return "-"
-	}
-	return value
-}
-
-func detail(row bundle.SummaryRow) string {
-	switch {
-	case row.Detail != "":
-		return row.Detail
-	case len(row.Skipped) > 0:
-		return fmt.Sprintf("%d record(s) skipped: %s", len(row.Skipped), row.Skipped[0])
-	default:
-		return ""
-	}
-}
 
 // WriteJSON writes v indented, deterministic, and newline-terminated, as inspect prints and restore saves.
 func WriteJSON(w io.Writer, v any) error {
@@ -95,8 +64,8 @@ func ParseFormat(name string) (Format, error) {
 	}
 }
 
-// Recovered is one recovered mnemonic as the result file records it.
-type Recovered struct {
+// Mnemonic is one recovered mnemonic as the result file records it.
+type Mnemonic struct {
 	VaultID  string `json:"vault_id"`
 	Wallet   string `json:"wallet"`
 	Browser  string `json:"browser"`
@@ -106,7 +75,7 @@ type Recovered struct {
 
 // WriteMnemonics writes rows to mnemonic.json or mnemonic.csv in dir, which it creates owner-only. Every row is a
 // wallet secret, so the file is private and never replaces an existing one.
-func WriteMnemonics(dir string, format Format, rows []Recovered) error {
+func WriteMnemonics(dir string, format Format, rows []Mnemonic) error {
 	var (
 		data []byte
 		err  error
@@ -128,7 +97,7 @@ func WriteMnemonics(dir string, format Format, rows []Recovered) error {
 	return privatefile.Write(filepath.Join(dir, "mnemonic."+format.String()), data)
 }
 
-func encodeCSV(rows []Recovered) ([]byte, error) {
+func encodeCSV(rows []Mnemonic) ([]byte, error) {
 	records := [][]string{{"vault_id", "wallet", "browser", "profile", "mnemonic"}}
 	for _, row := range rows {
 		records = append(records, []string{row.VaultID, row.Wallet, row.Browser, row.Profile, row.Mnemonic})

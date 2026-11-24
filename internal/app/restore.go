@@ -1,45 +1,44 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
-	"github.com/slimwang/hackwalletdata/internal/log"
-	"github.com/slimwang/hackwalletdata/internal/output"
+	"github.com/slimwang/hackwalletdata/internal/export"
 	"github.com/slimwang/hackwalletdata/internal/recovery"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// RestoreFlags are the restore command's raw command-line values. The candidate
-// source (--password/--password-file/prompt) is read by the command layer and
-// passed to Restore, keeping terminal I/O out of the pipeline.
+// DefaultOutputDir is where restore writes its result file unless -d names another directory.
+const DefaultOutputDir = "results"
+
+// RestoreFlags are restore's command-line values as cobra parsed them. The password candidates are not among them:
+// cmd reads those itself, from a flag, a file, or the terminal, once the flags are valid.
 type RestoreFlags struct {
-	Password     string
-	PasswordFile string
-	Wallet       string
-	Format       string
-	Dir          string
-	Workers      int
+	BundlePath string
+	Wallet     string
+	Format     string
+	OutputDir  string
+	Workers    int
 }
 
-// RestoreOptions are validated restore inputs.
+// RestoreOptions are restore's validated inputs; the caller sets Candidates once ValidateRestore passes.
 type RestoreOptions struct {
-	Wallets []wallet.Wallet
-	Format  output.Format
-	Dir     string
-	Workers int
+	BundlePath string
+	Wallets    []wallet.Wallet
+	Format     export.Format
+	OutputDir  string
+	Workers    int
+	Candidates []string
 }
 
 // ValidateRestore turns restore flags into options, failing before any bundle is read.
 func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
-	if flags.Password != "" && flags.PasswordFile != "" {
-		return RestoreOptions{}, Usagef("--password and --password-file are mutually exclusive")
-	}
-	format, err := output.ParseFormat(flags.Format)
+	format, err := export.ParseFormat(flags.Format)
 	if err != nil {
 		return RestoreOptions{}, Usagef("%v", err)
 	}
@@ -47,79 +46,95 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	if err != nil {
 		return RestoreOptions{}, err
 	}
-	dir := flags.Dir
-	if dir == "" {
-		dir = "results"
-	}
-	return RestoreOptions{Wallets: wallets, Format: format, Dir: dir, Workers: flags.Workers}, nil
+	return RestoreOptions{
+		BundlePath: flags.BundlePath, Wallets: wallets, Format: format, OutputDir: cmp.Or(flags.OutputDir, DefaultOutputDir),
+		Workers: flags.Workers,
+	}, nil
 }
 
-// Restore reads the bundle, recovers the selected vaults against the candidates,
-// and writes the mnemonics to the result directory. A failing vault never stops
-// the others: it returns a PartialError when some vaults recover and some do not.
-func Restore(ctx context.Context, path string, options RestoreOptions, candidates []string) error {
-	loaded, err := bundle.Read(path)
-	if err != nil {
-		return err
-	}
-	records := filterVaults(loaded.Vaults, options.Wallets)
-	if len(records) == 0 {
-		return fmt.Errorf("bundle holds no vault for the selected wallets (have: %s)", bundleWallets(loaded.Vaults))
-	}
-
-	targets, failures := parseTargets(records)
-	matches, unrecovered, err := recovery.Run(ctx, targets, candidates, options.Workers)
-	if err != nil {
-		return err
-	}
-	failures = append(failures, unrecovered...)
-	reportFailures(failures)
-	if len(matches) == 0 {
-		return errors.New("no mnemonic was recovered")
-	}
-	rows := recoveredRows(matches)
-	if err := output.WriteMnemonics(options.Dir, options.Format, rows); err != nil {
-		return err
-	}
-	log.Infof("wrote %d recovered mnemonic(s) to %s", len(rows), options.Dir)
-	if len(failures) > 0 {
-		return Partialf("recovered %d vault(s); %d not recovered", len(matches), len(failures))
-	}
-	return nil
+// RestoredVault is one selected vault and what restore made of it.
+type RestoredVault struct {
+	Record    bundle.Record
+	Mnemonics []string // its checksum-valid mnemonics; empty when Err is set
+	Err       error    // why the vault was not recovered
 }
 
-// parseTargets parses each vault once, before any candidate is tried; a vault that does not parse is a failure.
-func parseTargets(records []vault.Record) ([]recovery.Target, []recovery.Failure) {
-	var (
-		targets  []recovery.Target
-		failures []recovery.Failure
-	)
-	for _, record := range records {
-		parsed, err := parseVault(record)
-		if err != nil {
-			failures = append(failures, recovery.Failure{Record: record, Err: err})
-			continue
+// RestoreSummary is every vault restore tried, in bundle order.
+type RestoreSummary struct {
+	Vaults []RestoredVault
+}
+
+// Recovered counts the vaults that yielded their mnemonics.
+func (s RestoreSummary) Recovered() int {
+	count := 0
+	for _, restored := range s.Vaults {
+		if restored.Err == nil {
+			count++
 		}
-		targets = append(targets, recovery.Target{Record: record, Vault: parsed})
 	}
-	return targets, failures
+	return count
 }
 
-func filterVaults(records []vault.Record, wallets []wallet.Wallet) []vault.Record {
-	wanted := make(map[string]bool, len(wallets))
-	for _, w := range wallets {
-		wanted[w.Name] = true
+// Mnemonics counts the mnemonics recovered, one row each in the result file.
+func (s RestoreSummary) Mnemonics() int {
+	count := 0
+	for _, restored := range s.Vaults {
+		count += len(restored.Mnemonics)
 	}
-	var out []vault.Record
+	return count
+}
+
+// Restore recovers the selected vaults against options.Candidates, one vault at a time, and writes their mnemonics to
+// the result directory. A failing vault never stops the others. Its summary holds every vault it tried; its error
+// means no result file was written.
+func Restore(ctx context.Context, options RestoreOptions) (RestoreSummary, error) {
+	loaded, err := bundle.Read(options.BundlePath)
+	if err != nil {
+		return RestoreSummary{}, err
+	}
+	records := selectRecords(loaded.Vaults, options.Wallets)
+	if len(records) == 0 {
+		return RestoreSummary{}, fmt.Errorf("bundle holds no vault for the selected wallets (have: %s)", walletNames(loaded.Vaults))
+	}
+	var summary RestoreSummary
+	for _, record := range records {
+		mnemonics, err := restoreVault(ctx, record, options)
+		if stopped := ctx.Err(); stopped != nil {
+			return summary, fmt.Errorf("recovery stopped: %w", stopped)
+		}
+		summary.Vaults = append(summary.Vaults, RestoredVault{Record: record, Mnemonics: mnemonics, Err: err})
+	}
+	rows := mnemonicRows(summary.Vaults)
+	if len(rows) == 0 {
+		return summary, errors.New("no mnemonic was recovered")
+	}
+	return summary, export.WriteMnemonics(options.OutputDir, options.Format, rows)
+}
+
+// restoreVault parses the record once, before any candidate is tried.
+func restoreVault(ctx context.Context, record bundle.Record, options RestoreOptions) ([]string, error) {
+	sealed, err := parseVault(record)
+	if err != nil {
+		return nil, err
+	}
+	return recovery.Unlock(ctx, sealed, options.Candidates, options.Workers)
+}
+
+func selectRecords(records []bundle.Record, wallets []wallet.Wallet) []bundle.Record {
+	wanted := make(map[string]bool, len(wallets))
+	for _, selected := range wallets {
+		wanted[selected.Name] = true
+	}
+	var selected []bundle.Record
 	for _, record := range records {
 		if wanted[record.Wallet] {
-			out = append(out, record)
+			selected = append(selected, record)
 		}
 	}
-	return out
+	return selected
 }
 
-func bundleWallets(records []vault.Record) string {
+func walletNames(records []bundle.Record) string {
 	seen := make(map[string]bool)
 	var names []string
 	for _, record := range records {
@@ -131,28 +146,14 @@ func bundleWallets(records []vault.Record) string {
 	return strings.Join(names, ", ")
 }
 
-func reportFailures(failures []recovery.Failure) {
-	for _, failure := range failures {
-		if unsupported, ok := errors.AsType[*vault.UnsupportedAuthenticationError](failure.Err); ok {
-			log.Warnf("%s/%s recovery skipped: %v", failure.Record.Wallet, failure.Record.ID, unsupported)
-			continue
-		}
-		log.Warnf("%s/%s was not recovered: %v", failure.Record.Wallet, failure.Record.ID, failure.Err)
-		if errors.Is(failure.Err, recovery.ErrNoCandidateMatched) {
-			log.Warnf("  no candidate decrypted it; either the password is absent from the list, "+
-				"or %s changed a key-derivation parameter this build does not follow", failure.Record.Wallet)
-		}
-	}
-}
-
-// recoveredRows lists one row per recovered mnemonic; the matched password is left behind.
-func recoveredRows(matches []recovery.Match) []output.Recovered {
-	var rows []output.Recovered
-	for _, match := range matches {
-		for _, mnemonic := range match.Mnemonics {
-			rows = append(rows, output.Recovered{
-				VaultID: match.Record.ID, Wallet: match.Record.Wallet,
-				Browser: match.Record.Browser, Profile: match.Record.Profile, Mnemonic: mnemonic,
+// mnemonicRows lists one row per recovered mnemonic; the matched password is never among them.
+func mnemonicRows(vaults []RestoredVault) []export.Mnemonic {
+	var rows []export.Mnemonic
+	for _, restored := range vaults {
+		for _, mnemonic := range restored.Mnemonics {
+			rows = append(rows, export.Mnemonic{
+				VaultID: restored.Record.ID, Wallet: restored.Record.Wallet,
+				Browser: restored.Record.Browser, Profile: restored.Record.Profile, Mnemonic: mnemonic,
 			})
 		}
 	}

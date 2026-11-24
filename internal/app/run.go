@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
+	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/snapshot"
 	"github.com/slimwang/hackwalletdata/internal/vault"
@@ -17,7 +18,7 @@ import (
 
 // runExtractions plans one user data dir right before its storage is copied, then extracts each wallet from the copy.
 // It returns what was never extracted before what was; its error means ctx stopped the run.
-func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wallet.Wallet) ([]Result, []vault.Record, error) {
+func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wallet.Wallet) ([]Result, []bundle.Record, error) {
 	extractions, results := planExtractions(dir, wallets)
 	if len(extractions) == 0 {
 		return results, nil, nil
@@ -36,7 +37,7 @@ func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wall
 	}
 	defer closeSnapshot(dirSnapshot)
 
-	var records []vault.Record
+	var records []bundle.Record
 	for _, extraction := range extractions {
 		if err := ctx.Err(); err != nil {
 			return results, records, fmt.Errorf("run stopped: %w", err)
@@ -49,7 +50,7 @@ func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wall
 }
 
 // runExtraction reads one wallet's captured storage; storage gone since planning is absent, as a missing extension is.
-func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction Extraction) (Result, []vault.Record) {
+func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction Extraction) (Result, []bundle.Record) {
 	result := newResult(dir, extraction, 0, nil)
 	storageCopyPath, err := dirSnapshot.Path(extraction.StorageRelativePath)
 	switch {
@@ -61,7 +62,7 @@ func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extr
 		return result, nil
 	}
 	vaults, skipped, err := readVaults(dir, storageCopyPath, extraction.Wallet)
-	var records []vault.Record
+	var records []bundle.Record
 	if err == nil {
 		records, err = newRecords(dir, extraction, vaults)
 	}
@@ -83,17 +84,17 @@ func readVaults(
 }
 
 // newRecords keeps one record per distinct vault, as an extension can hold the same vault under two keys.
-func newRecords(dir browser.UserDataDir, extraction Extraction, vaults []jsontext.Value) ([]vault.Record, error) {
-	var records []vault.Record
+func newRecords(dir browser.UserDataDir, extraction Extraction, vaults []jsontext.Value) ([]bundle.Record, error) {
+	var records []bundle.Record
 	for _, raw := range vaults {
-		record, err := vault.NewRecord(vault.Record{
+		record, err := bundle.NewRecord(bundle.Record{
 			Wallet: extraction.Wallet.Name, Browser: dir.Browser.Name, Profile: extraction.Profile.Name,
 			Format: extraction.Wallet.Format, RawVault: raw,
 		})
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(records, func(kept vault.Record) bool { return kept.ID == record.ID }) {
+		if !slices.ContainsFunc(records, func(kept bundle.Record) bool { return kept.ID == record.ID }) {
 			records = append(records, record)
 		}
 	}

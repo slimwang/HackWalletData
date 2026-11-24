@@ -53,15 +53,24 @@ type DirFailure struct {
 	Err     error
 }
 
-// Summary is every outcome of a run: each dir that could not be read, then each dir's results, what was never
-// extracted before what was.
-type Summary struct {
+// ArchiveSummary is every outcome of an archive run: each dir that could not be read, then each dir's results, what
+// was never extracted before what was.
+type ArchiveSummary struct {
 	DirFailures []DirFailure
 	Results     []Result
 }
 
-// failures counts the outcomes that make a written bundle partial; absence is never one.
-func (s Summary) failures() int {
+// Vaults counts the vaults extracted, which a written bundle holds.
+func (s ArchiveSummary) Vaults() int {
+	count := 0
+	for _, result := range s.Results {
+		count += result.Vaults
+	}
+	return count
+}
+
+// Failures counts the outcomes that make a written bundle partial; absence is never one.
+func (s ArchiveSummary) Failures() int {
 	count := len(s.DirFailures)
 	for _, result := range s.Results {
 		if result.Outcome == OutcomeError || result.Outcome == OutcomePartial {
@@ -72,7 +81,7 @@ func (s Summary) failures() int {
 }
 
 // Rows is the summary as the bundle keeps it and archive prints it: the one place its errors become text.
-func (s Summary) Rows() []bundle.SummaryRow {
+func (s ArchiveSummary) Rows() []bundle.SummaryRow {
 	rows := make([]bundle.SummaryRow, 0, len(s.DirFailures)+len(s.Results))
 	for _, failure := range s.DirFailures {
 		rows = append(rows, bundle.SummaryRow{Browser: failure.Browser, Outcome: OutcomeError.String(), Detail: failure.Err.Error()})

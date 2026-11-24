@@ -29,11 +29,21 @@ type InspectReport struct {
 	Summary       []bundle.SummaryRow `json:"summary,omitempty"`
 }
 
-// Inspect validates a bundle and describes every vault without a password. It
-// returns the report together with a PartialError when only some records parse,
-// or a plain error when none do.
-func Inspect(path string) (InspectReport, error) {
-	loaded, err := bundle.Read(path)
+// Unparsed counts the vaults this build could not parse.
+func (r InspectReport) Unparsed() int {
+	count := 0
+	for _, inspected := range r.Vaults {
+		if inspected.Error != "" {
+			count++
+		}
+	}
+	return count
+}
+
+// Inspect validates a bundle and describes every vault without a password. Its error means the bundle could not be
+// read or no vault in it parsed; the report then still holds whatever was read.
+func Inspect(bundlePath string) (InspectReport, error) {
+	loaded, err := bundle.Read(bundlePath)
 	if err != nil {
 		return InspectReport{}, err
 	}
@@ -42,34 +52,28 @@ func Inspect(path string) (InspectReport, error) {
 		ToolVersion:   loaded.ToolVersion,
 		Summary:       loaded.Summary,
 	}
-	parsed := 0
 	for _, record := range loaded.Vaults {
-		item := InspectedVault{
+		inspected := InspectedVault{
 			ID: record.ID, Wallet: record.Wallet, Browser: record.Browser,
 			Profile: record.Profile, Format: record.Format,
 		}
-		sealed, parseErr := parseVault(record)
-		if parseErr != nil {
-			item.Error = parseErr.Error()
+		sealed, err := parseVault(record)
+		if err != nil {
+			inspected.Error = err.Error()
 		} else {
 			description := sealed.Describe()
-			item.Description = &description
-			parsed++
+			inspected.Description = &description
 		}
-		report.Vaults = append(report.Vaults, item)
+		report.Vaults = append(report.Vaults, inspected)
 	}
-	switch {
-	case parsed == 0:
+	if report.Unparsed() == len(report.Vaults) {
 		return report, errors.New("no vault record could be parsed")
-	case parsed != len(loaded.Vaults):
-		return report, Partialf("parsed %d of %d vault records", parsed, len(loaded.Vaults))
-	default:
-		return report, nil
 	}
+	return report, nil
 }
 
 // parseVault finds the record's wallet in this build and parses its raw vault.
-func parseVault(record vault.Record) (vault.Encrypted, error) {
+func parseVault(record bundle.Record) (vault.Encrypted, error) {
 	w, ok := wallet.Lookup(record.Wallet)
 	if !ok {
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)

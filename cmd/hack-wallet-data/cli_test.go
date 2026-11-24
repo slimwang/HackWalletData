@@ -14,14 +14,13 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
-	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
 	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
 )
 
 const testMnemonic = wallettest.Mnemonic
 
-func exec(t *testing.T, args ...string) (int, string, string) {
+func runCLI(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := run(context.Background(), args, nil, &stdout, &stderr)
@@ -45,7 +44,7 @@ func TestHelpVersionAndUsageExitCodes(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			code, stdout, stderr := exec(t, test.args...)
+			code, stdout, stderr := runCLI(t, test.args...)
 			require.Equalf(t, test.wantCode, code, "stderr: %s", stderr)
 			assert.Contains(t, stdout+stderr, test.wantText)
 		})
@@ -53,7 +52,7 @@ func TestHelpVersionAndUsageExitCodes(t *testing.T) {
 }
 
 func TestNoSubcommandPrintsHelp(t *testing.T) {
-	code, stdout, stderr := exec(t)
+	code, stdout, stderr := runCLI(t)
 	require.Equal(t, 0, code)
 	assert.Contains(t, stdout+stderr, "Available Commands")
 }
@@ -61,12 +60,12 @@ func TestNoSubcommandPrintsHelp(t *testing.T) {
 func TestInspectAndRestore(t *testing.T) {
 	path := writeTestBundle(t, "correct password", 12000)
 
-	code, stdout, stderr := exec(t, "inspect", path)
+	code, stdout, stderr := runCLI(t, "inspect", path)
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
 	assert.Contains(t, stdout, `"iterations": 12000`)
 
 	dir := filepath.Join(t.TempDir(), "out")
-	code, _, stderr = exec(t, "restore", path, "--password", "correct password", "-d", dir)
+	code, _, stderr = runCLI(t, "restore", path, "--password", "correct password", "-d", dir)
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
 
 	result, err := os.ReadFile(filepath.Join(dir, "mnemonic.json"))
@@ -88,13 +87,13 @@ func TestArchiveThenRestore(t *testing.T) {
 	require.NoError(t, db.Close())
 	path := filepath.Join(t.TempDir(), "case.hwd")
 
-	code, _, stderr := exec(t, "archive", "-b", "chrome", "-p", userDataDir, "-o", path)
+	code, _, stderr := runCLI(t, "archive", "-b", "chrome", "-p", userDataDir, "-o", path)
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
 	assert.Contains(t, stderr, "Browser  Profile  Wallet")
 	assert.Regexp(t, `chrome\s+Default\s+metamask\s+ok\s+1`, stderr)
 
 	dir := filepath.Join(t.TempDir(), "out")
-	code, _, stderr = exec(t, "restore", path, "--password", "correct password", "-d", dir)
+	code, _, stderr = runCLI(t, "restore", path, "--password", "correct password", "-d", dir)
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
 	result, err := os.ReadFile(filepath.Join(dir, "mnemonic.json"))
 	require.NoError(t, err)
@@ -106,7 +105,7 @@ func TestArchiveWithoutWalletStorageExitsOne(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(userDataDir, "Default"), 0o700))
 	path := filepath.Join(t.TempDir(), "case.hwd")
 
-	code, _, stderr := exec(t, "archive", "-b", "chrome", "-p", userDataDir, "-o", path)
+	code, _, stderr := runCLI(t, "archive", "-b", "chrome", "-p", userDataDir, "-o", path)
 	require.Equal(t, 1, code)
 	assert.Contains(t, stderr, "no wallet extension storage found")
 	_, err := os.Stat(path)
@@ -116,7 +115,7 @@ func TestArchiveWithoutWalletStorageExitsOne(t *testing.T) {
 func TestRestoreWrongPasswordExitsOne(t *testing.T) {
 	path := writeTestBundle(t, "correct password", 12000)
 	dir := filepath.Join(t.TempDir(), "out")
-	code, _, _ := exec(t, "restore", path, "--password", "wrong password", "-d", dir)
+	code, _, _ := runCLI(t, "restore", path, "--password", "wrong password", "-d", dir)
 	require.Equal(t, 1, code)
 	_, err := os.Stat(filepath.Join(dir, "mnemonic.json"))
 	assert.ErrorIs(t, err, fs.ErrNotExist, "a result file was written for a failed recovery")
@@ -124,13 +123,13 @@ func TestRestoreWrongPasswordExitsOne(t *testing.T) {
 
 func writeTestBundle(t *testing.T, password string, iterations int) string {
 	t.Helper()
-	record, err := vault.NewRecord(vault.Record{
+	record, err := bundle.NewRecord(bundle.Record{
 		Wallet: metamask.Name, Browser: "chrome", Profile: "Default", Format: metamask.Format,
 		RawVault: makeTestVault(t, password, iterations),
 	})
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "wallet-data.hwd")
-	require.NoError(t, bundle.Write(path, bundle.New("test", []vault.Record{record}, nil)))
+	require.NoError(t, bundle.Write(path, bundle.New("test", []bundle.Record{record}, nil)))
 	return path
 }
 

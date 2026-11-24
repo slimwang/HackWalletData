@@ -73,7 +73,7 @@ func TestValidateArchiveRejectsBadFlagsBeforeReadingAnyProfile(t *testing.T) {
 	}
 }
 
-func outcomes(summary Summary) map[string]Outcome {
+func outcomes(summary ArchiveSummary) map[string]Outcome {
 	byWallet := make(map[string]Outcome, len(summary.Results))
 	for _, result := range summary.Results {
 		byWallet[result.Wallet] = result.Outcome
@@ -88,17 +88,18 @@ func archiveOptions(t *testing.T, profilePath string) ArchiveOptions {
 		Wallets:     wallet.All(),
 		ProfilePath: profilePath,
 		BundlePath:  filepath.Join(t.TempDir(), "case.hwd"),
+		ToolVersion: "test",
 	}
 }
 
 func TestArchiveWritesTheBundleAndReportsEveryWallet(t *testing.T) {
 	options := archiveOptions(t, newUserDataDir(t))
 
-	summary, err := Archive(context.Background(), options, "test")
+	summary, err := Archive(context.Background(), options)
 
-	_, ok := errors.AsType[*PartialError](err)
-	require.True(t, ok, "OKX storage that is not LevelDB must make the bundle partial: %v", err)
-	require.EqualError(t, err, "1 extraction(s) failed or partial; see the summary")
+	require.NoError(t, err)
+	assert.Equal(t, 1, summary.Failures(), "OKX storage that is not LevelDB makes the bundle partial")
+	assert.Equal(t, 1, summary.Vaults())
 	assert.Equal(t, map[string]Outcome{
 		"binance": OutcomeAbsent, "coinbase": OutcomeAbsent, "metamask": OutcomeOK,
 		"okx": OutcomeError, "phantom": OutcomeAbsent, "trust": OutcomeAbsent,
@@ -127,7 +128,7 @@ func TestArchiveWritesNoBundleWithoutAVault(t *testing.T) {
 	writeLevelDB(t, extensionSettings(userDataDir, binance.ExtensionID), map[string]string{"unrelated": "{}"})
 	options := archiveOptions(t, userDataDir)
 
-	summary, err := Archive(context.Background(), options, "test")
+	summary, err := Archive(context.Background(), options)
 
 	require.EqualError(t, err, "no supported wallet vault was extracted")
 	require.Len(t, summary.Results, 6)
@@ -138,7 +139,7 @@ func TestArchiveWritesNoBundleWithoutAVault(t *testing.T) {
 func TestArchiveReportsAUserDataDirWithoutWalletStorage(t *testing.T) {
 	options := archiveOptions(t, t.TempDir())
 
-	summary, err := Archive(context.Background(), options, "test")
+	summary, err := Archive(context.Background(), options)
 
 	require.EqualError(t, err, "no wallet extension storage found")
 	assert.Empty(t, summary.Rows())
@@ -148,7 +149,7 @@ func TestArchiveStopsWhenCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := Archive(ctx, archiveOptions(t, newUserDataDir(t)), "test")
+	_, err := Archive(ctx, archiveOptions(t, newUserDataDir(t)))
 
 	require.ErrorIs(t, err, context.Canceled)
 }
