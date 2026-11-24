@@ -18,11 +18,11 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
 )
 
-// secretsKey is the IndexedDB key of the ["secrets-id"] record in object store 12 of database 2.
-var secretsKey = append([]byte{0, 2, 12, indexeddb.ObjectStoreDataIndexID}, secretsRecordKey...)
+// secretsKey is the LevelDB key of the entry holding record ["secrets-id"] in object store 12 of database 2.
+var secretsKey = append([]byte{0, 2, 12, indexeddb.ObjectStoreDataIndexID}, secretsIDBKey...)
 
-// makeTestRecord encrypts each account's plaintext as Coinbase does and wraps them in a V8-like record value.
-func makeTestRecord(t *testing.T, password string, plaintexts map[string]string) []byte {
+// makeTestSecretsValue encrypts each account's plaintext as Coinbase does and wraps them in a V8-like value.
+func makeTestSecretsValue(t *testing.T, password string, plaintexts map[string]string) []byte {
 	t.Helper()
 	accounts := make(map[string]map[string]any, len(plaintexts))
 	index := 0
@@ -55,25 +55,25 @@ func makeTestEnvelope(t *testing.T, password string, plaintexts map[string]strin
 	t.Helper()
 	return wallettest.JSON(t, envelope{
 		RecordKeyBase64:   base64.StdEncoding.EncodeToString(secretsKey),
-		RecordValueBase64: base64.StdEncoding.EncodeToString(makeTestRecord(t, password, plaintexts)),
+		RecordValueBase64: base64.StdEncoding.EncodeToString(makeTestSecretsValue(t, password, plaintexts)),
 	})
 }
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlockAndDescribe(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct password", map[string]string{
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct password", map[string]string{
 		"mnemonic/ETH/0x1234": wallettest.Mnemonic,
 		"mnemonic/SOL/0x5678": wallettest.Mnemonic,
 		"privateKey/0x9abc":   "not a phrase",
 	}))
 
-	got, err := v.Unlock("correct password")
+	got, err := parsed.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got, "the same phrase in two accounts is recovered once")
@@ -88,37 +88,37 @@ func TestUnlockAndDescribe(t *testing.T) {
 			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: 12},
 		}},
 		Details: secretCounts{EncryptedSecrets: 3, MnemonicSecrets: 2},
-	}, v.Describe())
+	}, parsed.Describe())
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic}))
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic}))
 
-	_, err := v.Unlock("wrong")
+	_, err := parsed.Unlock("wrong")
 
 	require.ErrorIs(t, err, vault.ErrCandidateRejected)
 }
 
 func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "pw", map[string]string{
+	parsed := parseTestVault(t, makeTestEnvelope(t, "pw", map[string]string{
 		"mnemonic/ETH/0x1234": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
 	}))
 
-	_, err := v.Unlock("pw")
+	_, err := parsed.Unlock("pw")
 
 	require.ErrorIs(t, err, mnemonic.ErrNotFound)
 }
 
 func TestUnlockNeedsAMnemonicAccount(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "pw", map[string]string{"privateKey/0x9abc": "key"}))
+	parsed := parseTestVault(t, makeTestEnvelope(t, "pw", map[string]string{"privateKey/0x9abc": "key"}))
 
-	_, err := v.Unlock("pw")
+	_, err := parsed.Unlock("pw")
 
 	require.ErrorContains(t, err, "no mnemonic account")
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
 }
 
-func TestParseRejectsAnUnrelatedIndexedDBRecord(t *testing.T) {
+func TestParseRejectsAnUnrelatedIndexedDBEntry(t *testing.T) {
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "pw", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic}), &stored))
 	stored.RecordKeyBase64 = base64.StdEncoding.EncodeToString(indexeddb.ArrayKey(indexeddb.StringKey("another-id")))
@@ -128,8 +128,8 @@ func TestParseRejectsAnUnrelatedIndexedDBRecord(t *testing.T) {
 	require.ErrorContains(t, err, "not secrets-id")
 }
 
-func TestExtractReadsTheSecretsRecordAsStored(t *testing.T) {
-	value := makeTestRecord(t, "password", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic})
+func TestExtractKeepsTheSecretsEntryAsStored(t *testing.T) {
+	value := makeTestSecretsValue(t, "password", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic})
 	db := wallettest.OpenDB(t, map[string][]byte{string(secretsKey): value}, &opt.Options{Comparer: indexeddb.Comparer{}})
 
 	vaults, skipped, err := Extract(db)
@@ -152,8 +152,8 @@ func TestExtractReportsStorageWithoutVault(t *testing.T) {
 	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
-// A secrets record in a shape the parser rejects means the format changed, so it must not pass for a missing vault.
-func TestExtractReportsAnUnrecognizedSecretsRecord(t *testing.T) {
+// A secrets entry in a shape the parser rejects means the format changed, so it must not pass for a missing vault.
+func TestExtractReportsAnUnrecognizedSecretsEntry(t *testing.T) {
 	value := append(append([]byte{}, valuePropertyMarker...), 0xff, 0xff)
 	db := wallettest.OpenDB(t, map[string][]byte{string(secretsKey): value}, &opt.Options{Comparer: indexeddb.Comparer{}})
 

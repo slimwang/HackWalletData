@@ -48,9 +48,9 @@ type logger struct {
 }
 
 func newLogger(out io.Writer) *logger {
-	l := &logger{out: out}
-	l.minLevel.Store(int32(infoLevel))
-	return l
+	created := &logger{out: out}
+	created.minLevel.Store(int32(infoLevel))
+	return created
 }
 
 // SetVerbose lowers the minimum level to debug, as -v does.

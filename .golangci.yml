@@ -24,6 +24,7 @@ linters:
     - gosec
     - nilerr
     - noctx
+    - exhaustive
 
     # Code quality
     - copyloopvar
@@ -53,7 +54,10 @@ linters:
     - depguard
     - godot
     - goprintffuncname
+    - lll
     - tagalign
+    - tagliatelle
+    - varnamelen
 
   settings:
     depguard:
@@ -83,9 +87,27 @@ linters:
           deny:
             - pkg: encoding/json/v2
               desc: Use encoding/json; v2's case-sensitive names and byte-slice format break on extension data.
+    exhaustive:
+      default-signifies-exhaustive: true
     funlen:
       lines: 80
       statements: 50
+    lll:
+      line-length: 140
+    tagliatelle:
+      case:
+        use-field-name: true
+        rules:
+          json: snake
+    varnamelen:
+      # 1 is the strictest the linter allows: it spares only a name used on the line after its declaration.
+      max-distance: 1
+      ignore-names: [i, j, ok, id, iv, IV, db, fd, n]
+      ignore-decls:
+        - t *testing.T
+        - b *testing.B
+        - t testing.TB
+        - tb testing.TB
     gocognit:
       min-complexity: 30
     nestif:
@@ -149,6 +171,15 @@ linters:
           - dupword
           - funlen
           - gosec
+          - lll
+      # A comparer's two keys are a and b, as in goleveldb's own Comparer interface.
+      - path: internal/indexeddb/indexeddb\.go
+        linters:
+          - varnamelen
+      # Only this tool's own formats follow its naming; extension JSON keeps the names each wallet chose.
+      - path-except: internal/(app|bundle|export|vault)/
+        linters:
+          - tagliatelle
 
 formatters:
   enable:

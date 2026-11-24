@@ -24,7 +24,8 @@ const (
 	vaultIterations = 10000
 )
 
-// envelope is the raw vault this build records: every Trust Wallet record recovery reads, as stored.
+// envelope is the raw vault this build records: every Trust Wallet entry recovery reads, as stored. Its JSON name is
+// part of the .hwd format, so it keeps the word records.
 type envelope struct {
 	Records map[string]json.RawMessage `json:"records"`
 }
@@ -61,27 +62,27 @@ func parse(raw []byte) (parsedVault, error) {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)
 	}
 	if len(stored.Records) == 0 {
-		return parsedVault{}, errors.New("vault envelope holds no records")
+		return parsedVault{}, errors.New("vault envelope holds no entries")
 	}
-	records := stored.Records
+	entries := stored.Records
 
-	authentication, err := parseAuthentication(records)
+	authentication, err := parseAuthentication(entries)
 	if err != nil {
 		return parsedVault{}, err
 	}
-	salt, iterations, params, err := parsePasswordKDF(records)
+	salt, iterations, params, err := parsePasswordKDF(entries)
 	if err != nil {
 		return parsedVault{}, err
 	}
-	cipher, err := parseBrowserVault(records)
+	cipher, err := parseBrowserVault(entries)
 	if err != nil {
 		return parsedVault{}, err
 	}
-	walletLists, err := parseWalletLists(records)
+	walletLists, err := parseWalletLists(entries)
 	if err != nil {
 		return parsedVault{}, err
 	}
-	storedKeys, err := parseStoredKeys(records, walletLists)
+	storedKeys, err := parseStoredKeys(entries, walletLists)
 	if err != nil {
 		return parsedVault{}, err
 	}
@@ -98,13 +99,13 @@ func parse(raw []byte) (parsedVault, error) {
 
 // parseAuthentication tells a password wallet from one unlocked by a platform passkey, whose bridge records
 // must then be complete. The store's passkeyId is authoritative when present; otherwise the bridge decides.
-func parseAuthentication(records map[string]json.RawMessage) (vault.AuthenticationMethod, error) {
-	_, hasPasskeyVault := records[passkeyVaultKey]
-	_, hasPasskeyKDF := records[passkeyKDFKey]
+func parseAuthentication(entries map[string]json.RawMessage) (vault.AuthenticationMethod, error) {
+	_, hasPasskeyVault := entries[passkeyVaultKey]
+	_, hasPasskeyKDF := entries[passkeyKDFKey]
 	if hasPasskeyVault != hasPasskeyKDF {
 		return "", errors.New("vault holds an incomplete passkey bridge")
 	}
-	active, known := passkeyActive(records[storeKey])
+	active, known := passkeyActive(entries[storeKey])
 	switch {
 	case known && active && !hasPasskeyVault:
 		return "", errors.New("vault is missing the active passkey bridge")
@@ -140,9 +141,9 @@ func passkeyActive(raw json.RawMessage) (active, known bool) {
 	return value != "" && value != "null" && value != `""`, true
 }
 
-// parsePasswordKDF reads the unlock secret's salt and iteration count, and whether the record carried the count.
-func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, vault.ParamSource, error) {
-	raw, err := requiredRecord(records, passwordKDFKey)
+// parsePasswordKDF reads the unlock secret's salt and iteration count, and whether the entry carried the count.
+func parsePasswordKDF(entries map[string]json.RawMessage) ([]byte, int, vault.ParamSource, error) {
+	raw, err := requiredEntry(entries, passwordKDFKey)
 	if err != nil {
 		return nil, 0, "", err
 	}
@@ -164,8 +165,8 @@ func parsePasswordKDF(records map[string]json.RawMessage) ([]byte, int, vault.Pa
 	return salt, iterations, params, nil
 }
 
-func parseBrowserVault(records map[string]json.RawMessage) (passworder.Vault, error) {
-	raw, err := requiredRecord(records, vaultKey)
+func parseBrowserVault(entries map[string]json.RawMessage) (passworder.Vault, error) {
+	raw, err := requiredEntry(entries, vaultKey)
 	if err != nil {
 		return passworder.Vault{}, err
 	}
@@ -173,19 +174,19 @@ func parseBrowserVault(records map[string]json.RawMessage) (passworder.Vault, er
 	if err != nil {
 		return passworder.Vault{}, fmt.Errorf("%s: %w", vaultKey, err)
 	}
-	// Trust Wallet derives this key with fixed parameters, whatever the record carries.
+	// Trust Wallet derives this key with fixed parameters, whatever the entry carries.
 	cipher.Hash, cipher.Iterations = "", vaultIterations
 	return cipher, nil
 }
 
 // parseWalletLists returns each list's StoredKey IDs by list key; a bundle holds at least one list.
-func parseWalletLists(records map[string]json.RawMessage) (map[string][]string, error) {
+func parseWalletLists(entries map[string]json.RawMessage) (map[string][]string, error) {
 	walletLists := make(map[string][]string)
-	for key, record := range records {
+	for key, value := range entries {
 		if !strings.HasPrefix(key, walletListPrefix) {
 			continue
 		}
-		decoded, err := storedjson.Unquote(record)
+		decoded, err := storedjson.Unquote(value)
 		if err != nil {
 			return nil, fmt.Errorf("wallet list %q: %w", key, err)
 		}
@@ -199,21 +200,21 @@ func parseWalletLists(records map[string]json.RawMessage) (map[string][]string, 
 		walletLists[key] = ids
 	}
 	if len(walletLists) == 0 {
-		return nil, fmt.Errorf("vault holds no %s record", walletListPrefix)
+		return nil, fmt.Errorf("vault holds no %s entry", walletListPrefix)
 	}
 	return walletLists, nil
 }
 
 // parseStoredKeys parses every StoredKey a wallet list names; at least one must hold a mnemonic.
-func parseStoredKeys(records map[string]json.RawMessage, walletLists map[string][]string) (map[string]storedKey, error) {
+func parseStoredKeys(entries map[string]json.RawMessage, walletLists map[string][]string) (map[string]storedKey, error) {
 	storedKeys := make(map[string]storedKey)
 	hasMnemonic := false
 	for _, id := range everyWalletID(walletLists) {
-		record, ok := records[id]
+		value, ok := entries[id]
 		if !ok {
-			return nil, fmt.Errorf("wallet %q has no StoredKey record", id)
+			return nil, fmt.Errorf("wallet %q has no StoredKey entry", id)
 		}
-		decoded, err := storedjson.Unquote(record)
+		decoded, err := storedjson.Unquote(value)
 		if err != nil {
 			return nil, fmt.Errorf("StoredKey %q: %w", id, err)
 		}
@@ -244,12 +245,12 @@ func everyWalletID(walletLists map[string][]string) []string {
 	return ids
 }
 
-func requiredRecord(records map[string]json.RawMessage, key string) ([]byte, error) {
-	record, ok := records[key]
+func requiredEntry(entries map[string]json.RawMessage, key string) ([]byte, error) {
+	value, ok := entries[key]
 	if !ok {
 		return nil, fmt.Errorf("vault is missing %s", key)
 	}
-	decoded, err := storedjson.Unquote(record)
+	decoded, err := storedjson.Unquote(value)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)
 	}

@@ -45,18 +45,18 @@ hack-wallet-data archive -b chrome -p /path/to/user-data-dir -o case.hwd
 - `-w, --wallet` restricts the wallets, e.g. `-w metamask,trust`.
 - `-o, --output` sets the bundle path (default `wallet-data.hwd`); an existing file is refused before any profile is read.
 
-Collection runs in stages: it discovers every Chrome profile that holds storage for a supported wallet, plans one extraction per selected wallet and profile, copies each planned LevelDB directory into an isolated temporary directory, extracts the current logical vault records, writes the bundle, and removes the copies. Chrome may stay open. The collector never opens the source LevelDB for writing, and rejects a copy whose source file set, size, or modification time changed mid-copy.
+Collection runs in stages: it discovers every Chrome profile that holds storage for a supported wallet, plans one extraction per selected wallet and profile, copies each planned LevelDB directory into an isolated temporary directory, extracts the vaults from the current logical entries, writes the bundle, and removes the copies. Chrome may stay open. The collector never opens the source LevelDB for writing, and rejects a copy whose source file set, size, or modification time changed mid-copy.
 
 `archive` ends with a summary table on stderr, one row per profile and wallet:
 
 ```text
 Browser  Profile  Wallet    Result  Vaults  Detail
 chrome   Default  metamask  ok      1
-chrome   Default  okx       absent  0       no vault in extension storage: no KeyringController or backupKeyring record
+chrome   Default  okx       absent  0       no vault in extension storage: no KeyringController or backupKeyring entry
 chrome   Default  phantom   absent  0
 ```
 
-- `ok` / `partial` contributed vaults; `partial` also skipped a record it could not read.
+- `ok` / `partial` contributed vaults; `partial` also skipped a storage entry it could not read.
 - `absent` means the extension keeps no storage in that profile, or storage without a wallet in it (as before onboarding).
 - `error` means the storage could not be read, copied, or recognized.
 
@@ -132,7 +132,7 @@ The bundle is schema version 1, and this build reads only that version. It holds
 - wallet, browser, non-absolute profile label, and wallet-specific format;
 - the raw encrypted vault JSON.
 
-Beside the records, `summary` keeps one row per browser, profile, and wallet that `archive` looked at: its outcome, the number of vaults it contributed, and — for any row that is not `ok` — the error text and any records the extractor skipped.
+Beside the records, `summary` keeps one row per browser, profile, and wallet that `archive` looked at: its outcome, the number of vaults it contributed, and — for any row that is not `ok` — the error text and any storage entries the extractor skipped.
 
 The raw vault is the source of truth; `inspect` and `restore` invoke the wallet-specific parser each time. The vault ID doubles as an integrity check: it hashes the identity fields with the canonical form of the raw vault, so loading recomputes it and rejects any record whose contents no longer match, while reformatting the same JSON — whitespace, string escaping, or member order — never invalidates a bundle. The reader rejects duplicate object members and invalid UTF-8, so a tampered record cannot decode two ways. A wallet may define its own raw JSON envelope when recovery depends on facts outside the encrypted blob: an OKX record, for example, preserves the exact `KeyringController` value plus the Chrome platform, extension ID, and CPU model its device-bound password derivation needs, and the ID covers those fields too.
 
@@ -161,9 +161,9 @@ Recovery (restore):
 - `internal/vault` defines what a wallet package hands the pipeline: the `vault.Encrypted` interface a parsed vault satisfies (`Describe` reports it as a `vault.Description` of layers, key derivations, and ciphers; `Unlock` decrypts it), the authentication methods, and the `ErrNotFound` and `ErrCandidateRejected` sentinels.
 - `internal/browser` holds the browser table, the storage kinds an extension can keep its vault in, and the user-data-dir and profile types discovery hands the pipeline; `internal/browser/chromium` discovers profiles, knows where each wallet extension keeps its storage, and opens a copy of that storage in the key order Chrome wrote it, without copying, parsing, or decrypting anything.
 - `internal/snapshot` copies one user data dir's planned LevelDB directories into a private temporary directory, retrying while the browser writes to them, and removes the copies once that dir's extractions are done.
-- `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its records by.
+- `internal/indexeddb` holds Chrome's IndexedDB key ordering and key encoding: the comparer an IndexedDB copy is opened with, and the key types and encoders a wallet matches its entries by.
 - `internal/wallet` is the registry and the single place a new wallet is registered; the CLI never names a wallet directly. Like the browser table, it is one row per wallet, assembled from that wallet package's name, extension ID, storage kind, and format, and its two functions: `Extract` reads raw vaults from an opened storage copy, and `Parse` turns one into a `vault.Encrypted`.
-- Each wallet package owns its storage keys, vault format, and decryption, and never refers to another wallet: `metamask`, `binance`, `okx` (with device-factor capture), `phantom` (master key and seed, two layers), `trust` (vault, wallet lists, and Wallet Core StoredKeys), and `coinbase` (IndexedDB record and V8 value parsing).
+- Each wallet package owns its storage keys, vault format, and decryption, and never refers to another wallet: `metamask`, `binance`, `okx` (with device-factor capture), `phantom` (master key and seed, two layers), `trust` (vault, wallet lists, and Wallet Core StoredKeys), and `coinbase` (IndexedDB entry and V8 value parsing).
 - `internal/wallet/passworder` opens the `@metamask/browser-passworder` ciphertext MetaMask, Binance, OKX, and Trust share; `internal/wallet/keyring` reads the KeyringController keyrings it decrypts to for MetaMask, Binance, and OKX; `internal/wallet/storedjson` unwraps the JSON extensions persist inside a string.
 - Wallet packages parse third-party extension data with `encoding/json`, whose lenient semantics match what extensions write; the bundle, this tool's own format, is read strictly with `encoding/json/v2`. The two meet at `jsontext.Value`, the raw vault, and `.golangci.yml` keeps each side to its package.
 - `internal/mnemonic` normalizes, checksum-validates, and deduplicates the phrases every wallet recovers.
@@ -206,7 +206,7 @@ A parameter this build does not follow rejects every password candidate exactly 
 - Coinbase Wallet was validated on all three platforms against extension 3.141.1, including all six cross-platform bundle directions.
 - A Windows Hello-enabled Trust Wallet profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone (established against 2.91.2, not re-checked since).
 - A Trust Wallet profile whose wallet was deleted and re-imported leaves the vault naming a wallet list that was never written; recovery falls back to the StoredKeys that are present.
-- Current logical LevelDB records only; overwritten-record recovery is out of scope.
+- Current logical LevelDB entries only; recovering overwritten entries is out of scope.
 - No desktop/mobile wallets, imported-keyring recovery, GPU cracking, direct LevelDB input, or direct vault JSON input.
 - Legacy MetaMask vault formats are best-effort.
 

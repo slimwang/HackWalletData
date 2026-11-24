@@ -38,8 +38,10 @@ func summaryDetail(row bundle.SummaryRow) string {
 	switch {
 	case row.Detail != "":
 		return row.Detail
-	case len(row.Skipped) > 0:
-		return fmt.Sprintf("%d record(s) skipped: %s", len(row.Skipped), row.Skipped[0])
+	case len(row.Skipped) == 1:
+		return "1 entry skipped: " + row.Skipped[0]
+	case len(row.Skipped) > 1:
+		return fmt.Sprintf("%d entries skipped, first: %s", len(row.Skipped), row.Skipped[0])
 	default:
 		return ""
 	}

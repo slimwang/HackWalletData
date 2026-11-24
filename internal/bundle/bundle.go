@@ -56,14 +56,14 @@ func Read(path string) (Bundle, error) {
 	}
 
 	// json/v2 rejects duplicate names and invalid UTF-8, so a tampered bundle cannot mean two things at once.
-	var b Bundle
-	if err := json.Unmarshal(data, &b); err != nil {
+	var bundle Bundle
+	if err := json.Unmarshal(data, &bundle); err != nil {
 		return Bundle{}, fmt.Errorf("invalid .hwd JSON: %w", err)
 	}
-	if err := b.Validate(); err != nil {
+	if err := bundle.Validate(); err != nil {
 		return Bundle{}, err
 	}
-	return b, nil
+	return bundle, nil
 }
 
 // Validate checks the schema version and that each record is unique and still matches its contents.
@@ -87,12 +87,12 @@ func (b Bundle) Validate() error {
 	return nil
 }
 
-// Write validates b and writes it to a new private file at path, never replacing an existing one.
-func Write(path string, b Bundle) error {
-	if err := b.Validate(); err != nil {
+// Write validates bundle and writes it to a new private file at path, never replacing an existing one.
+func Write(path string, bundle Bundle) error {
+	if err := bundle.Validate(); err != nil {
 		return err
 	}
-	data, err := json.Marshal(b, jsontext.WithIndent("  "), json.Deterministic(true))
+	data, err := json.Marshal(bundle, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

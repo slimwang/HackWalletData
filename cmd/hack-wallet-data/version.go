@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"runtime"
 	"runtime/debug"
@@ -17,7 +18,8 @@ func newVersionCommand() *cobra.Command {
 		Args:  noArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			version, commit, buildDate := versionInfo()
-			fmt.Fprintf(command.OutOrStdout(), "hack-wallet-data %s\ncommit:   %s\nbuilt:    %s\ngo:       %s\nplatform: %s/%s\nbundle:   schema v%d\n",
+			fmt.Fprintf(command.OutOrStdout(),
+				"hack-wallet-data %s\ncommit:   %s\nbuilt:    %s\ngo:       %s\nplatform: %s/%s\nbundle:   schema v%d\n",
 				version, commit, buildDate, runtime.Version(), runtime.GOOS, runtime.GOARCH, bundle.SchemaVersion)
 			return nil
 		},
@@ -46,19 +48,5 @@ func versionInfo() (version, commit, buildDate string) {
 			}
 		}
 	}
-	return orDev(version), orUnknown(commit), orUnknown(buildDate)
-}
-
-func orDev(value string) string {
-	if value == "" {
-		return "dev"
-	}
-	return value
-}
-
-func orUnknown(value string) string {
-	if value == "" {
-		return "unknown"
-	}
-	return value
+	return cmp.Or(version, "dev"), cmp.Or(commit, "unknown"), cmp.Or(buildDate, "unknown")
 }

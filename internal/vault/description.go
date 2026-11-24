@@ -1,6 +1,6 @@
 package vault
 
-// Description is what inspect reports about a sealed vault, from its record alone. Every wallet describes its vault
+// Description is what inspect reports about a sealed vault, from its raw vault alone. Every wallet describes its vault
 // in these terms, so vaults of unrelated formats compare side by side.
 type Description struct {
 	Authentication AuthenticationMethod `json:"authentication"`
@@ -41,8 +41,8 @@ type KDF struct {
 type ParamSource string
 
 const (
-	ParamsRecorded ParamSource = "recorded" // read from the vault record
-	ParamsDefault  ParamSource = "default"  // absent from the record; what the wallet used before recording it
+	ParamsRecorded ParamSource = "recorded" // read from the raw vault
+	ParamsDefault  ParamSource = "default"  // absent from the raw vault; what the wallet used before recording it
 	ParamsAssumed  ParamSource = "assumed"  // never recorded; taken from the extension's code
 )
 

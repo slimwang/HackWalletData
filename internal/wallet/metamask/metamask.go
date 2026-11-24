@@ -24,10 +24,10 @@ const (
 	legacyIterations = 10000
 )
 
-// storageKeys hold the KeyringController state: its own record, then the aggregated state newer versions write.
+// storageKeys hold the KeyringController state: its own entry, then the aggregated state newer versions write.
 var storageKeys = []string{"KeyringController", "data"}
 
-// Extract reports a record it cannot read only when no other one holds a vault, since newer versions keep
+// Extract reports an entry it cannot read only when no other one holds a vault, since newer versions keep
 // the controller in both.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	var (
@@ -42,7 +42,7 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 		if err != nil {
 			return nil, nil, fmt.Errorf("read %s: %w", key, err)
 		}
-		raw, err := vaultIn(key, value)
+		raw, err := vaultFromValue(key, value)
 		if err != nil {
 			unreadable = fmt.Errorf("%s: %w", key, err)
 			continue
@@ -61,12 +61,12 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	case unreadable != nil:
 		return nil, nil, unreadable
 	default:
-		return nil, nil, fmt.Errorf("%w: no KeyringController Vault record", vault.ErrNotFound)
+		return nil, nil, fmt.Errorf("%w: no KeyringController entry holds a vault", vault.ErrNotFound)
 	}
 }
 
-// vaultIn returns the vault a storage value holds, or nil when it holds none yet.
-func vaultIn(key string, value []byte) (jsontext.Value, error) {
+// vaultFromValue returns the vault a storage value holds, or nil when it holds none yet.
+func vaultFromValue(key string, value []byte) (jsontext.Value, error) {
 	controller := value
 	if key == "data" {
 		var state struct {
@@ -80,16 +80,16 @@ func vaultIn(key string, value []byte) (jsontext.Value, error) {
 		}
 		controller = state.KeyringController
 	}
-	var record struct {
+	var keyringController struct {
 		Vault json.RawMessage `json:"vault"`
 	}
-	if err := json.Unmarshal(controller, &record); err != nil {
+	if err := json.Unmarshal(controller, &keyringController); err != nil {
 		return nil, fmt.Errorf("parse KeyringController: %w", err)
 	}
-	if len(record.Vault) == 0 || string(record.Vault) == "null" {
+	if len(keyringController.Vault) == 0 || string(keyringController.Vault) == "null" {
 		return nil, nil
 	}
-	return storedjson.Unquote(record.Vault)
+	return storedjson.Unquote(keyringController.Vault)
 }
 
 // Parse decodes a raw MetaMask vault without a password.

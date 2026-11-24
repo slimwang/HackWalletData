@@ -64,7 +64,7 @@ func ArrayKey(elements ...[]byte) []byte {
 }
 
 // Comparer is Chrome's legacy idb_cmp1 key ordering, which opening an IndexedDB LevelDB requires.
-// A correct ordering matters even for a full scan, as LevelDB merges records from several tables and logs.
+// A correct ordering matters even for a full scan, as LevelDB merges entries from several tables and logs.
 type Comparer struct{}
 
 func (Comparer) Compare(a, b []byte) int {
@@ -92,7 +92,8 @@ func (Comparer) Compare(a, b []byte) int {
 		if result, ok := compareDatabaseMetadata(suffixA, suffixB); ok {
 			return result
 		}
-	case prefixA.DatabaseID > 0 && prefixA.ObjectStoreID > 0 && prefixA.IndexID >= ObjectStoreDataIndexID && prefixA.IndexID <= blobEntryIndexID:
+	case prefixA.DatabaseID > 0 && prefixA.ObjectStoreID > 0 &&
+		prefixA.IndexID >= ObjectStoreDataIndexID && prefixA.IndexID <= blobEntryIndexID:
 		if result, _, _, ok := compareEncodedIDBKey(suffixA, suffixB); ok {
 			return result
 		}

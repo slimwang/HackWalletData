@@ -25,12 +25,12 @@ const (
 	seedKeyPrefix     = ".phantom-labs.vault.seed."
 )
 
-// Extract returns one vault per seed, each carrying the master-key record it needs; a seed it cannot parse is
+// Extract returns one vault per seed, each carrying the master-key entry it needs; a seed it cannot parse is
 // skipped rather than failing the others.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	encryptionKey, err := db.Get([]byte(encryptionKeyName), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
-		return nil, nil, fmt.Errorf("%w: no %s record", vault.ErrNotFound, encryptionKeyName)
+		return nil, nil, fmt.Errorf("%w: no %s entry", vault.ErrNotFound, encryptionKeyName)
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", encryptionKeyName, err)
@@ -58,7 +58,7 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 		return nil, nil, fmt.Errorf("read seeds: %w", err)
 	}
 	if len(vaults) == 0 {
-		return nil, skipped, fmt.Errorf("%w: no supported seed record", vault.ErrNotFound)
+		return nil, skipped, fmt.Errorf("%w: no supported seed entry", vault.ErrNotFound)
 	}
 	return vaults, skipped, nil
 }

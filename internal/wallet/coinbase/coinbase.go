@@ -1,4 +1,4 @@
-// Package coinbase reads Coinbase Wallet's vault: per-account secrets in its IndexedDB "secrets-id" record.
+// Package coinbase reads Coinbase Wallet's vault: per-account secrets in the IndexedDB entry keyed "secrets-id".
 package coinbase
 
 import (
@@ -21,8 +21,8 @@ const (
 	Format      = "coinbase-indexeddb-secrets-v1"
 )
 
-// Extract records the secrets-id record as stored, key and value both, since its keys sort by IndexedDB rules.
-// A secrets record the parser rejects is a format change and an error, never a missing vault.
+// Extract keeps the secrets-id entry as stored, key and value both, since its keys sort by IndexedDB rules.
+// A secrets entry the parser rejects is a format change and an error, never a missing vault.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
@@ -31,7 +31,7 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 		parseErr error
 	)
 	for iter.Next() {
-		if !isSecretsRecordKey(iter.Key()) || !bytes.Contains(iter.Value(), valuePropertyMarker) {
+		if !isSecretsEntryKey(iter.Key()) || !bytes.Contains(iter.Value(), valuePropertyMarker) {
 			continue
 		}
 		raw, err := json.Marshal(envelope{
@@ -56,7 +56,7 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	case parseErr != nil:
 		return nil, nil, parseErr
 	default:
-		return nil, nil, fmt.Errorf("%w: no secrets-id record", vault.ErrNotFound)
+		return nil, nil, fmt.Errorf("%w: no secrets-id entry", vault.ErrNotFound)
 	}
 }
 

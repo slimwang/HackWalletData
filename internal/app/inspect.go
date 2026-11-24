@@ -74,9 +74,9 @@ func Inspect(bundlePath string) (InspectReport, error) {
 
 // parseVault finds the record's wallet in this build and parses its raw vault.
 func parseVault(record bundle.Record) (vault.Encrypted, error) {
-	w, ok := wallet.Lookup(record.Wallet)
+	recordWallet, ok := wallet.Lookup(record.Wallet)
 	if !ok {
 		return nil, fmt.Errorf("wallet %q is not supported by this build", record.Wallet)
 	}
-	return w.Parse(record.RawVault)
+	return recordWallet.Parse(record.RawVault)
 }

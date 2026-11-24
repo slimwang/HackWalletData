@@ -29,7 +29,8 @@ const (
 	keyBytes              = 32 // AES-256
 )
 
-// envelope is the raw vault this build records: the IndexedDB record exactly as stored.
+// envelope is the raw vault this build records: the IndexedDB entry exactly as stored. Its JSON names are part of
+// the .hwd format, so they keep the word record.
 type envelope struct {
 	RecordKeyBase64   string `json:"record_key_base64"`
 	RecordValueBase64 string `json:"record_value_base64"`
@@ -70,8 +71,8 @@ func parse(raw []byte) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("decode IndexedDB key: %w", err)
 	}
-	if !isSecretsRecordKey(key) {
-		return parsedVault{}, errors.New("IndexedDB record is not secrets-id")
+	if !isSecretsEntryKey(key) {
+		return parsedVault{}, errors.New("IndexedDB entry is not secrets-id")
 	}
 	value, err := base64.StdEncoding.DecodeString(stored.RecordValueBase64)
 	if err != nil {
@@ -86,7 +87,7 @@ func parse(raw []byte) (parsedVault, error) {
 		return parsedVault{}, fmt.Errorf("parse secrets: %w", err)
 	}
 	if len(accounts) == 0 {
-		return parsedVault{}, errors.New("secrets record is empty")
+		return parsedVault{}, errors.New("secrets entry is empty")
 	}
 	var parsed parsedVault
 	for _, accountID := range slices.Sorted(maps.Keys(accounts)) {

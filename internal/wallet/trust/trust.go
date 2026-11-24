@@ -31,18 +31,18 @@ const (
 	passkeyKDFKey    = "trust:passkeys:pbkdf2"
 )
 
-// Extract gathers every record recovery needs into one vault. A wallet list or StoredKey it cannot read is
+// Extract gathers every entry recovery needs into one vault. A wallet list or StoredKey it cannot read is
 // skipped, since the others may still recover.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
-	records := make(map[string]json.RawMessage)
-	if err := readFixedRecords(db, records); err != nil {
+	entries := make(map[string]json.RawMessage)
+	if err := readFixedEntries(db, entries); err != nil {
 		return nil, nil, err
 	}
-	skipped, err := readWalletLists(db, records)
+	skipped, err := readWalletLists(db, entries)
 	if err != nil {
 		return nil, skipped, err
 	}
-	raw, err := json.Marshal(envelope{Records: records})
+	raw, err := json.Marshal(envelope{Records: entries})
 	if err != nil {
 		return nil, skipped, err
 	}
@@ -52,27 +52,27 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, skipped, nil
 }
 
-// readFixedRecords copies the password KDF and the vault, which every Trust Wallet holds, and the store and
+// readFixedEntries copies the password KDF and the vault, which every Trust Wallet holds, and the store and
 // passkey bridge, which only some do.
-func readFixedRecords(db *leveldb.DB, records map[string]json.RawMessage) error {
+func readFixedEntries(db *leveldb.DB, entries map[string]json.RawMessage) error {
 	for _, key := range []string{passwordKDFKey, vaultKey} {
-		found, err := readRecord(db, records, key)
+		found, err := readEntry(db, entries, key)
 		if err != nil {
 			return err
 		}
 		if !found {
-			return fmt.Errorf("%w: no %s record", vault.ErrNotFound, key)
+			return fmt.Errorf("%w: no %s entry", vault.ErrNotFound, key)
 		}
 	}
 	for _, key := range []string{storeKey, passkeyVaultKey, passkeyKDFKey} {
-		if _, err := readRecord(db, records, key); err != nil {
+		if _, err := readEntry(db, entries, key); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func readRecord(db *leveldb.DB, records map[string]json.RawMessage, key string) (bool, error) {
+func readEntry(db *leveldb.DB, entries map[string]json.RawMessage, key string) (bool, error) {
 	value, err := db.Get([]byte(key), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
 		return false, nil
@@ -83,12 +83,12 @@ func readRecord(db *leveldb.DB, records map[string]json.RawMessage, key string) 
 	if !json.Valid(value) {
 		return false, fmt.Errorf("%s is not valid JSON", key)
 	}
-	records[key] = value
+	entries[key] = value
 	return true, nil
 }
 
 // readWalletLists copies each wallet list and the StoredKeys it names; at least one list must be readable.
-func readWalletLists(db *leveldb.DB, records map[string]json.RawMessage) ([]error, error) {
+func readWalletLists(db *leveldb.DB, entries map[string]json.RawMessage) ([]error, error) {
 	var skipped []error
 	found := false
 	iter := db.NewIterator(util.BytesPrefix([]byte(walletListPrefix)), nil)
@@ -102,19 +102,19 @@ func readWalletLists(db *leveldb.DB, records map[string]json.RawMessage) ([]erro
 			continue
 		}
 		found = true
-		records[key] = value
-		skipped = append(skipped, readStoredKeys(db, records, walletIDs, key)...)
+		entries[key] = value
+		skipped = append(skipped, readStoredKeys(db, entries, walletIDs, key)...)
 	}
 	if err := iter.Error(); err != nil {
 		return skipped, fmt.Errorf("read wallet lists: %w", err)
 	}
 	if !found {
-		return skipped, fmt.Errorf("no %s record", walletListPrefix)
+		return skipped, fmt.Errorf("no %s entry", walletListPrefix)
 	}
 	return skipped, nil
 }
 
-func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletIDs []string, listKey string) []error {
+func readStoredKeys(db *leveldb.DB, entries map[string]json.RawMessage, walletIDs []string, listKey string) []error {
 	var skipped []error
 	for _, walletID := range walletIDs {
 		stored, err := db.Get([]byte(walletID), nil)
@@ -126,7 +126,7 @@ func readStoredKeys(db *leveldb.DB, records map[string]json.RawMessage, walletID
 			skipped = append(skipped, fmt.Errorf("StoredKey %q is not valid JSON", walletID))
 			continue
 		}
-		records[walletID] = stored
+		entries[walletID] = stored
 	}
 	return skipped
 }

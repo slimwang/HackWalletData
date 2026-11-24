@@ -24,12 +24,12 @@ import (
 // Wallet is one supported browser-extension wallet: what it is called, where its extension keeps the vault, and
 // how that vault is read and parsed. Each wallet package provides these without referring to any other wallet.
 type Wallet struct {
-	Name        string              // the -w value and every record's wallet
+	Name        string              // the -w value and every bundle record's wallet
 	ExtensionID string              // the Chrome Web Store extension ID
 	Storage     browser.StorageKind // the storage backend the extension keeps its vault in
-	Format      string              // the format every record of this wallet carries
+	Format      string              // the format every bundle record of this wallet carries
 
-	// Extract reads the raw vaults from a copy of the extension's storage. Records it found but could not read
+	// Extract reads the raw vaults from a copy of the extension's storage. Entries it found but could not read
 	// come back in skipped, beside the vaults it could; storage that holds no vault is vault.ErrNotFound.
 	Extract func(db *leveldb.DB) (vaults []jsontext.Value, skipped []error, err error)
 
@@ -72,9 +72,9 @@ func All() []Wallet {
 
 // Lookup finds a wallet by name.
 func Lookup(name string) (Wallet, bool) {
-	for _, w := range registry {
-		if w.Name == name {
-			return w, true
+	for _, registered := range registry {
+		if registered.Name == name {
+			return registered, true
 		}
 	}
 	return Wallet{}, false

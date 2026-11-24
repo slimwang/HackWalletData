@@ -21,19 +21,19 @@ type Record struct {
 	RawVault jsontext.Value `json:"raw_vault"`
 }
 
-// NewRecord returns r with its raw vault compacted and its ID computed from its contents, ignoring any ID it
+// NewRecord returns record with its raw vault compacted and its ID computed from its contents, ignoring any ID it
 // already carries. JSON with no canonical form, as with duplicate names or invalid UTF-8, is rejected.
-func NewRecord(r Record) (Record, error) {
-	r.RawVault = r.RawVault.Clone()
-	if err := r.RawVault.Compact(); err != nil {
+func NewRecord(record Record) (Record, error) {
+	record.RawVault = record.RawVault.Clone()
+	if err := record.RawVault.Compact(); err != nil {
 		return Record{}, fmt.Errorf("invalid raw vault JSON: %w", err)
 	}
-	id, err := r.contentID()
+	id, err := record.contentID()
 	if err != nil {
 		return Record{}, fmt.Errorf("invalid raw vault JSON: %w", err)
 	}
-	r.ID = id
-	return r, nil
+	record.ID = id
+	return record, nil
 }
 
 // Validate checks that r names its wallet and format and that its ID still matches its contents.

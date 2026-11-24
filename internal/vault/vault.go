@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-// ErrNotFound reports extension storage that holds no record the wallet keeps a vault in, as before onboarding.
+// ErrNotFound reports extension storage that holds no entry the wallet keeps a vault in, as before onboarding.
 var ErrNotFound = errors.New("no vault in extension storage")
 
 // ErrCandidateRejected reports a password candidate that decryption refused, so recovery can tell a wrong
@@ -17,7 +17,7 @@ var ErrCandidateRejected = errors.New("candidate rejected")
 // Encrypted is a parsed but still-sealed vault: described without a password, unlocked with one. Unlock must be
 // safe to call concurrently, as recovery tries several candidates at once.
 type Encrypted interface {
-	// Describe reports how the vault is encrypted, from the record alone.
+	// Describe reports how the vault is encrypted, from the raw vault alone.
 	Describe() Description
 
 	// Unlock returns the vault's checksum-valid mnemonics, or ErrCandidateRejected when password is wrong.

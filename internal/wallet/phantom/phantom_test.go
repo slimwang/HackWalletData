@@ -18,19 +18,19 @@ import (
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlockAndDescribe(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct password", "seed-one", 1))
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct password", "seed-one", 1))
 
-	got, err := v.Unlock("correct password")
+	got, err := parsed.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	description := v.Describe()
+	description := parsed.Describe()
 	require.Len(t, description.Layers, 2)
 	assert.Equal(t, vault.Layer{
 		Name: "master_key",
@@ -57,10 +57,10 @@ func TestUnlockRejectsAWrongPassword(t *testing.T) {
 
 // The password only opens the master key; a seed that then fails to authenticate is corrupt, not a wrong guess.
 func TestUnlockReportsACorruptSeedAsAnError(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct", "seed-one", 3))
-	v.seed.ciphertext[len(v.seed.ciphertext)-1] ^= 1
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct", "seed-one", 3))
+	parsed.seed.ciphertext[len(parsed.seed.ciphertext)-1] ^= 1
 
-	_, err := v.Unlock("correct")
+	_, err := parsed.Unlock("correct")
 
 	require.ErrorIs(t, err, errUnauthenticated)
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
@@ -73,7 +73,7 @@ func TestRecoverSeed(t *testing.T) {
 	for i, value := range entropy {
 		byteArray[i] = int(value)
 	}
-	v := parsedVault{seedIdentifier: "seed-one"}
+	parsed := parsedVault{seedIdentifier: "seed-one"}
 	for _, testCase := range []struct {
 		name, plaintext string
 		wantErr         bool
@@ -87,7 +87,7 @@ func TestRecoverSeed(t *testing.T) {
 		{name: "other version", plaintext: `{"version":2,"identifier":"seed-one","entropy":[]}`, wantErr: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			got, err := v.recoverSeed([]byte(testCase.plaintext))
+			got, err := parsed.recoverSeed([]byte(testCase.plaintext))
 			if testCase.wantErr {
 				require.Error(t, err)
 				return

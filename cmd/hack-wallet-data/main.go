@@ -1,7 +1,6 @@
-// Command hack-wallet-data collects encrypted browser-extension wallet vaults
-// into a .hwd bundle and recovers mnemonics from it offline. Collection and
-// recovery are separate commands joined by the bundle; there is no combined
-// find-and-decrypt command (RFC-001).
+// Command hack-wallet-data collects encrypted browser-extension wallet vaults into a .hwd bundle and recovers mnemonics
+// from it offline. Collection and recovery are separate commands joined by the bundle, so collecting never needs a
+// password.
 package main
 
 import (

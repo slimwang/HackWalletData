@@ -53,19 +53,19 @@ func makeTestEnvelope(t *testing.T, controller json.RawMessage, device deviceCon
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlockADeviceBoundVault(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct horse", "SHA-256", []bool{true, true, true}), testDevice))
+	parsed := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct horse", "SHA-256", []bool{true, true, true}), testDevice))
 
-	got, err := v.Unlock("correct horse")
+	got, err := parsed.Unlock("correct horse")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	description := v.Describe()
+	description := parsed.Describe()
 	require.Len(t, description.Layers, 1)
 	assert.Equal(t, vault.KDF{
 		Algorithm: vault.PBKDF2SHA256, Iterations: testIterations, SaltBytes: len(wallettest.Salt), KeyBytes: 32,
@@ -77,22 +77,22 @@ func TestUnlockADeviceBoundVault(t *testing.T) {
 }
 
 func TestUnlockASHA512VaultWithoutDeviceBinding(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-512", nil), deviceContext{}))
+	parsed := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-512", nil), deviceContext{}))
 
-	got, err := v.Unlock("password")
+	got, err := parsed.Unlock("password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	description := v.Describe()
+	description := parsed.Describe()
 	require.Len(t, description.Layers, 1)
 	assert.Equal(t, vault.PBKDF2SHA512, description.Layers[0].KDF.Algorithm)
 	assert.Equal(t, deviceBinding{}, description.Details)
 }
 
 func TestUnlockRejectsAWrongPassword(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct", "SHA-256", []bool{true, true, true}), testDevice))
+	parsed := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "correct", "SHA-256", []bool{true, true, true}), testDevice))
 
-	_, err := v.Unlock("wrong")
+	_, err := parsed.Unlock("wrong")
 
 	require.ErrorIs(t, err, vault.ErrCandidateRejected)
 }
@@ -101,9 +101,9 @@ func TestUnlockRejectsAWrongPassword(t *testing.T) {
 func TestUnlockFailsWithoutARequiredDeviceFactor(t *testing.T) {
 	device := testDevice
 	device.CPUModel = ""
-	v := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-256", []bool{true, true, true}), device))
+	parsed := parseTestVault(t, makeTestEnvelope(t, makeTestController(t, "password", "SHA-256", []bool{true, true, true}), device))
 
-	_, err := v.Unlock("password")
+	_, err := parsed.Unlock("password")
 
 	require.ErrorContains(t, err, "cpu_model is unavailable")
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)

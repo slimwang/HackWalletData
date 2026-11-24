@@ -19,9 +19,9 @@ func makeTestVault(t *testing.T, password string, phrase any, iterations int) js
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlock(t *testing.T) {
@@ -53,7 +53,7 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 
 func TestDescribe(t *testing.T) {
 	plaintext := wallettest.Keyrings(t, "HD Key Tree", wallettest.Mnemonic)
-	v := parseTestVault(t, wallettest.KeyringVault(t, "password", plaintext, 600000))
+	parsed := parseTestVault(t, wallettest.KeyringVault(t, "password", plaintext, 600000))
 
 	assert.Equal(t, vault.Description{
 		Authentication: vault.AuthenticationPassword,
@@ -65,7 +65,7 @@ func TestDescribe(t *testing.T) {
 			},
 			Cipher: vault.Cipher{Algorithm: vault.AES256GCM, NonceBytes: len(wallettest.IV), DataBytes: len(plaintext) + 16},
 		}},
-	}, v.Describe())
+	}, parsed.Describe())
 }
 
 // Vaults written before MetaMask recorded key metadata were derived with legacyIterations.
@@ -74,11 +74,11 @@ func TestParseFallsBackToLegacyIterations(t *testing.T) {
 	require.NoError(t, json.Unmarshal(makeTestVault(t, "password", wallettest.Mnemonic, legacyIterations), &fields))
 	delete(fields, "keyMetadata")
 
-	v := parseTestVault(t, wallettest.JSON(t, fields))
+	parsed := parseTestVault(t, wallettest.JSON(t, fields))
 
-	assert.Equal(t, legacyIterations, v.cipher.Iterations)
-	assert.Equal(t, vault.ParamsDefault, v.Describe().Layers[0].KDF.Params, "a fallback is not reported as recorded")
-	got, err := v.Unlock("password")
+	assert.Equal(t, legacyIterations, parsed.cipher.Iterations)
+	assert.Equal(t, vault.ParamsDefault, parsed.Describe().Layers[0].KDF.Params, "a fallback is not reported as recorded")
+	got, err := parsed.Unlock("password")
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
 }
@@ -91,15 +91,15 @@ func TestExtract(t *testing.T) {
 		"PreferencesController": map[string]any{"selectedAddress": "0x0"},
 	})
 	for name, testCase := range map[string]struct {
-		records map[string][]byte
+		entries map[string][]byte
 		want    int
 	}{
-		"own record":       {map[string][]byte{"KeyringController": controller}, 1},
+		"own entry":        {map[string][]byte{"KeyringController": controller}, 1},
 		"aggregated state": {map[string][]byte{"data": aggregated}, 1},
 		"both":             {map[string][]byte{"KeyringController": controller, "data": aggregated}, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			vaults, skipped, err := Extract(wallettest.OpenDB(t, testCase.records, nil))
+			vaults, skipped, err := Extract(wallettest.OpenDB(t, testCase.entries, nil))
 
 			require.NoError(t, err)
 			assert.Empty(t, skipped)
@@ -113,27 +113,27 @@ func TestExtract(t *testing.T) {
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
-	for name, records := range map[string]map[string][]byte{
+	for name, entries := range map[string]map[string][]byte{
 		"no state":   {"unrelated": []byte("{}")},
 		"null vault": {"KeyringController": []byte(`{"vault":null}`)},
 	} {
-		_, _, err := Extract(wallettest.OpenDB(t, records, nil))
+		_, _, err := Extract(wallettest.OpenDB(t, entries, nil))
 		require.ErrorIsf(t, err, vault.ErrNotFound, name)
 	}
 }
 
 // A vault in a shape the parser does not know is a format change, which must not pass for a missing vault.
 func TestExtractReportsAnUnrecognizedVault(t *testing.T) {
-	records := map[string][]byte{"KeyringController": []byte(`{"vault":"{\"cipher\":\"x\"}"}`)}
+	entries := map[string][]byte{"KeyringController": []byte(`{"vault":"{\"cipher\":\"x\"}"}`)}
 
-	_, _, err := Extract(wallettest.OpenDB(t, records, nil))
+	_, _, err := Extract(wallettest.OpenDB(t, entries, nil))
 
 	require.Error(t, err)
 	require.NotErrorIs(t, err, vault.ErrNotFound)
 }
 
-// Newer MetaMask keeps the controller in both records, so one it cannot read must not hide the other's vault.
-func TestExtractReadsAVaultBesideAnUnreadableRecord(t *testing.T) {
+// Newer MetaMask keeps the controller in both entries, so one it cannot read must not hide the other's vault.
+func TestExtractReadsAVaultBesideAnUnreadableEntry(t *testing.T) {
 	raw := makeTestVault(t, "password", wallettest.Mnemonic, 1000)
 	db := wallettest.OpenDB(t, map[string][]byte{
 		"KeyringController": wallettest.JSON(t, map[string]string{"vault": string(raw)}),

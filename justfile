@@ -1,7 +1,7 @@
 binary := "hack-wallet-data"
 pkg    := "./cmd/hack-wallet-data"
 
-# Version stamp injected via -ldflags (RFC-006 §1.6): tag/describe, short commit, UTC date.
+# Version stamp injected via -ldflags: tag/describe, short commit, UTC date.
 version   := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 commit    := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 buildDate := `date -u +%Y-%m-%dT%H:%M:%SZ`

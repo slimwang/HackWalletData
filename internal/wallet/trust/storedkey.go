@@ -101,7 +101,7 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 }
 
 // safeScryptParams bounds what a crafted bundle could make each password attempt cost.
-func safeScryptParams(n, r, p, dkLen int) bool {
+func safeScryptParams(n, r, p, dkLen int) bool { //nolint:varnamelen // n, r, and p are scrypt's own parameter names
 	powerOfTwo := n >= 2 && n&(n-1) == 0
 	return dkLen == 32 && powerOfTwo && n <= 1<<20 && r > 0 && p > 0 && int64(r)*int64(p) < 1<<30
 }

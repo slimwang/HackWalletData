@@ -7,7 +7,7 @@ chrome   Default  okx       absent  0
 chrome   Default  trust     absent  0       
 chrome   Default  binance   ok      1       
 chrome   Default  metamask  ok      1       
-chrome   Default  phantom   absent  0       no vault in extension storage: no .phantom-labs.encryption.encryptionKey record
+chrome   Default  phantom   absent  0       no vault in extension storage: no .phantom-labs.encryption.encryptionKey entry
 [exit 0]
 
 --- bundle
@@ -95,7 +95,7 @@ chrome   Default  phantom   absent  0       no vault in extension storage: no .p
       "wallet": "phantom",
       "outcome": "absent",
       "vaults": 0,
-      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey record"
+      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey entry"
     }
   ]
 }
@@ -198,7 +198,7 @@ $ hack-wallet-data inspect <bundle>
       "wallet": "phantom",
       "outcome": "absent",
       "vaults": 0,
-      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey record"
+      "detail": "no vault in extension storage: no .phantom-labs.encryption.encryptionKey entry"
     }
   ]
 }

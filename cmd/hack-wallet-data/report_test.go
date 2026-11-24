@@ -28,6 +28,6 @@ func TestPrintSummary(t *testing.T) {
 		"Browser  Profile  Wallet    Result   Vaults  Detail\n"+
 		"chrome   -        -         error    0       permission denied\n"+
 		"chrome   Default  metamask  ok       1       \n"+
-		"chrome   Default  trust     partial  1       2 record(s) skipped: StoredKey \"x\" is not valid JSON\n"+
+		"chrome   Default  trust     partial  1       2 entries skipped, first: StoredKey \"x\" is not valid JSON\n"+
 		"chrome   Default  phantom   absent   0       \n", buffer.String())
 }

@@ -28,13 +28,13 @@ var (
 	IV   = []byte("0123456789abcdef")
 )
 
-// OpenDB creates a LevelDB holding records, opened with options, and closes it when the test ends.
-func OpenDB(t testing.TB, records map[string][]byte, options *opt.Options) *leveldb.DB {
+// OpenDB creates a LevelDB holding entries, opened with options, and closes it when the test ends.
+func OpenDB(t testing.TB, entries map[string][]byte, options *opt.Options) *leveldb.DB {
 	t.Helper()
 	db, err := leveldb.OpenFile(t.TempDir(), options)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, db.Close()) })
-	for key, value := range records {
+	for key, value := range entries {
 		require.NoError(t, db.Put([]byte(key), value, nil))
 	}
 	return db

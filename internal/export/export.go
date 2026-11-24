@@ -15,18 +15,18 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/privatefile"
 )
 
-// WriteJSON writes v indented, deterministic, and newline-terminated, as inspect prints and restore saves.
-func WriteJSON(w io.Writer, v any) error {
-	data, err := marshalJSON(v)
+// WriteJSON writes value indented, deterministic, and newline-terminated, as inspect prints and restore saves.
+func WriteJSON(out io.Writer, value any) error {
+	data, err := marshalJSON(value)
 	if err != nil {
 		return err
 	}
-	_, err = w.Write(data)
+	_, err = out.Write(data)
 	return err
 }
 
-func marshalJSON(v any) ([]byte, error) {
-	data, err := json.Marshal(v, jsontext.WithIndent("  "), json.Deterministic(true))
+func marshalJSON(value any) ([]byte, error) {
+	data, err := json.Marshal(value, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}

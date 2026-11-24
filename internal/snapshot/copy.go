@@ -106,22 +106,22 @@ func readFileStates(dir string) (map[string]fileState, error) {
 }
 
 func copyFile(source, destination string) (err error) {
-	in, err := os.Open(source)
+	sourceFile, err := os.Open(source)
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	defer sourceFile.Close()
+	destinationFile, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if closeErr := out.Close(); err == nil {
+		if closeErr := destinationFile.Close(); err == nil {
 			err = closeErr
 		}
 	}()
-	if _, err = io.Copy(out, in); err != nil {
+	if _, err = io.Copy(destinationFile, sourceFile); err != nil {
 		return err
 	}
-	return out.Sync()
+	return destinationFile.Sync()
 }

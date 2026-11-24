@@ -14,12 +14,12 @@ func TestRegistryIdentitiesAreUniqueAndSorted(t *testing.T) {
 	require.NotEmpty(t, all, "registry is empty")
 
 	extensions := make(map[string]string, len(all))
-	for i, w := range all {
-		require.NotEmptyf(t, w.Name, "wallet at index %d has an empty name", i)
-		require.NotEmptyf(t, w.ExtensionID, "wallet %q has an empty extension ID", w.Name)
-		previous, taken := extensions[w.ExtensionID]
-		require.Falsef(t, taken, "wallets %q and %q share extension ID %q", previous, w.Name, w.ExtensionID)
-		extensions[w.ExtensionID] = w.Name
+	for i, registered := range all {
+		require.NotEmptyf(t, registered.Name, "wallet at index %d has an empty name", i)
+		require.NotEmptyf(t, registered.ExtensionID, "wallet %q has an empty extension ID", registered.Name)
+		previous, taken := extensions[registered.ExtensionID]
+		require.Falsef(t, taken, "wallets %q and %q share extension ID %q", previous, registered.Name, registered.ExtensionID)
+		extensions[registered.ExtensionID] = registered.Name
 	}
 
 	names := Names()
@@ -29,19 +29,19 @@ func TestRegistryIdentitiesAreUniqueAndSorted(t *testing.T) {
 
 // Every entry is assembled from one package's values, so each piece must belong to the same wallet.
 func TestRegistryEntriesAreComplete(t *testing.T) {
-	for _, w := range All() {
-		assert.Truef(t, strings.HasPrefix(w.Format, w.Name+"-"), "wallet %q carries format %q", w.Name, w.Format)
-		assert.NotZerof(t, w.Storage, "wallet %q has no storage kind", w.Name)
-		assert.NotNilf(t, w.Extract, "wallet %q has no Extract", w.Name)
-		assert.NotNilf(t, w.Parse, "wallet %q has no Parse", w.Name)
+	for _, registered := range All() {
+		assert.Truef(t, strings.HasPrefix(registered.Format, registered.Name+"-"), "wallet %q carries format %q", registered.Name, registered.Format)
+		assert.NotZerof(t, registered.Storage, "wallet %q has no storage kind", registered.Name)
+		assert.NotNilf(t, registered.Extract, "wallet %q has no Extract", registered.Name)
+		assert.NotNilf(t, registered.Parse, "wallet %q has no Parse", registered.Name)
 	}
 }
 
 func TestLookupResolvesEveryRegisteredWallet(t *testing.T) {
-	for _, w := range All() {
-		found, ok := Lookup(w.Name)
-		require.Truef(t, ok, "Lookup(%q) found nothing", w.Name)
-		assert.Equalf(t, w.ExtensionID, found.ExtensionID, "Lookup(%q) returned a different wallet", w.Name)
+	for _, registered := range All() {
+		found, ok := Lookup(registered.Name)
+		require.Truef(t, ok, "Lookup(%q) found nothing", registered.Name)
+		assert.Equalf(t, registered.ExtensionID, found.ExtensionID, "Lookup(%q) returned a different wallet", registered.Name)
 	}
 	_, ok := Lookup("not-a-wallet")
 	assert.False(t, ok, "Lookup found an unregistered wallet")

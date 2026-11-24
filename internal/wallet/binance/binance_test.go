@@ -23,19 +23,19 @@ func makeTestVault(t *testing.T, password string, iterations int) json.RawMessag
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlockAndDescribe(t *testing.T) {
-	v := parseTestVault(t, makeTestVault(t, "correct password", 600000))
+	parsed := parseTestVault(t, makeTestVault(t, "correct password", 600000))
 
-	got, err := v.Unlock("correct password")
+	got, err := parsed.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	description := v.Describe()
+	description := parsed.Describe()
 	assert.Equal(t, vault.AuthenticationPassword, description.Authentication)
 	require.Len(t, description.Layers, 1)
 	assert.Equal(t, vault.KDF{
@@ -57,9 +57,9 @@ func TestUnlockReadsOnlyHDKeyrings(t *testing.T) {
 		{"type": "privateKey", "data": map[string]any{"mnemonic": "legal winner thank year wave sausage worth useful legal winner thank yellow"}},
 		{"type": "hd", "data": map[string]any{"mnemonic": wallettest.ByteArray(wallettest.Mnemonic)}},
 	})
-	v := parseTestVault(t, wallettest.KeyringVault(t, "pw", plaintext, 1000))
+	parsed := parseTestVault(t, wallettest.KeyringVault(t, "pw", plaintext, 1000))
 
-	got, err := v.Unlock("pw")
+	got, err := parsed.Unlock("pw")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)

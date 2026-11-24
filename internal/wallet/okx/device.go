@@ -27,7 +27,8 @@ func currentDeviceContext() (deviceContext, error) {
 		}
 	case "windows":
 		device.PlatformOS = "win"
-		device.CPUModel = commandOutput("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()")
+		device.CPUModel = commandOutput("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+			"(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()")
 		if device.CPUModel == "" {
 			device.CPUModel = commandOutput("wmic.exe", "cpu", "get", "name", "/value")
 			device.CPUModel = strings.TrimSpace(strings.TrimPrefix(device.CPUModel, "Name="))

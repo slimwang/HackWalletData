@@ -24,19 +24,19 @@ import (
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {
 	t.Helper()
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	require.NoError(t, err)
-	return v
+	return parsed
 }
 
 func TestUnlockAndDescribe(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct password"))
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct password"))
 
-	got, err := v.Unlock("correct password")
+	got, err := parsed.Unlock("correct password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	description := v.Describe()
+	description := parsed.Describe()
 	assert.Equal(t, vault.AuthenticationPassword, description.Authentication)
 	require.Len(t, description.Layers, 3)
 	assert.Equal(t, vault.Layer{
@@ -45,10 +45,10 @@ func TestUnlockAndDescribe(t *testing.T) {
 			Algorithm: vault.PBKDF2SHA512, Iterations: defaultPasswordIterations, SaltBytes: 32, KeyBytes: 512,
 			Params: vault.ParamsDefault,
 		},
-	}, description.Layers[0], "a record without a count reports the default it fell back to")
+	}, description.Layers[0], "an entry without a count reports the default it fell back to")
 	vaultLayer := description.Layers[1]
 	assert.Equal(t, vault.KDF{
-		Algorithm: vault.PBKDF2SHA256, Iterations: vaultIterations, SaltBytes: len(v.cipher.Salt), KeyBytes: 32,
+		Algorithm: vault.PBKDF2SHA256, Iterations: vaultIterations, SaltBytes: len(parsed.cipher.Salt), KeyBytes: 32,
 		Params: vault.ParamsAssumed,
 	}, vaultLayer.KDF)
 	assert.Equal(t, vault.AES256GCM, vaultLayer.Cipher.Algorithm)
@@ -73,10 +73,10 @@ func TestUnlockRejectsAWrongPassword(t *testing.T) {
 
 // Once the vault opened, a StoredKey whose MAC fails is corrupt, not a wrong password.
 func TestUnlockReportsAStoredKeyMACFailureAsAnError(t *testing.T) {
-	v := parseTestVault(t, makeTestEnvelope(t, "correct"))
-	v.storedKeys["wallet-one"].mac[0] ^= 1
+	parsed := parseTestVault(t, makeTestEnvelope(t, "correct"))
+	parsed.storedKeys["wallet-one"].mac[0] ^= 1
 
-	_, err := v.Unlock("correct")
+	_, err := parsed.Unlock("correct")
 
 	require.ErrorIs(t, err, errStoredKeyMAC)
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
@@ -90,21 +90,21 @@ func TestUnlockRejectsAnInvalidMnemonic(t *testing.T) {
 }
 
 // Trust Wallet records its own PBKDF2 iteration count and has raised it beyond the 20000 that 2.91.2 implied.
-// Recovery must follow the record, not the historical default, and Describe must report what the record says.
-func TestPasswordIterationsFollowTheRecord(t *testing.T) {
+// Recovery must follow the stored count, not the historical default, and Describe must report what the entry says.
+func TestPasswordIterationsFollowTheStoredCount(t *testing.T) {
 	const recorded = 21000
 	legacy := parseTestVault(t, makeTestEnvelope(t, "trust-password"))
-	assert.Equal(t, defaultPasswordIterations, legacy.passwordIterations, "a record without a count uses the default")
+	assert.Equal(t, defaultPasswordIterations, legacy.passwordIterations, "an entry without a count uses the default")
 
-	v := parseTestVault(t, buildTestEnvelope(t, "trust-password", recorded, 0, wallettest.Mnemonic))
+	parsed := parseTestVault(t, buildTestEnvelope(t, "trust-password", recorded, 0, wallettest.Mnemonic))
 
-	assert.Equal(t, recorded, v.passwordIterations)
-	unlockSecret := v.Describe().Layers[0].KDF
+	assert.Equal(t, recorded, parsed.passwordIterations)
+	unlockSecret := parsed.Describe().Layers[0].KDF
 	assert.Equal(t, recorded, unlockSecret.Iterations)
 	assert.Equal(t, vault.ParamsRecorded, unlockSecret.Params)
-	_, err := v.Unlock("trust-password")
+	_, err := parsed.Unlock("trust-password")
 	require.NoError(t, err)
-	_, err = v.Unlock("wrong-password")
+	_, err = parsed.Unlock("wrong-password")
 	require.ErrorIs(t, err, vault.ErrCandidateRejected)
 }
 
@@ -119,17 +119,17 @@ func TestParseRejectsOutOfRangePasswordIterations(t *testing.T) {
 // 20000-iteration secret, so a single profile carries both. Recovery must fall back rather than reject.
 func TestStoredKeyFallsBackToTheLegacyIterationSecret(t *testing.T) {
 	const recorded = 21000
-	v := parseTestVault(t, buildTestEnvelope(t, "trust-password", recorded, defaultPasswordIterations, wallettest.Mnemonic))
+	parsed := parseTestVault(t, buildTestEnvelope(t, "trust-password", recorded, defaultPasswordIterations, wallettest.Mnemonic))
 
-	got, err := v.Unlock("trust-password")
+	got, err := parsed.Unlock("trust-password")
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
-	_, err = v.Unlock("wrong-password")
+	_, err = parsed.Unlock("wrong-password")
 	require.ErrorIs(t, err, vault.ErrCandidateRejected, "the fallback must not turn a wrong password into a match")
 }
 
-func TestExtractCopiesEveryRecordRecoveryNeeds(t *testing.T) {
+func TestExtractCopiesEveryEntryRecoveryNeeds(t *testing.T) {
 	vaults, skipped, err := Extract(openTestDB(t, nil))
 
 	require.NoError(t, err)
@@ -170,9 +170,9 @@ func TestExtractPreservesThePasskeyBridgeForLaterRecovery(t *testing.T) {
 	for _, key := range []string{storeKey, passkeyVaultKey, passkeyKDFKey} {
 		assert.Containsf(t, stored.Records, key, "the vault did not preserve %s", key)
 	}
-	v := parseTestVault(t, vaults[0])
-	assert.Equal(t, vault.AuthenticationWebAuthnPlatform, v.authentication)
-	_, err = v.Unlock("irrelevant")
+	parsed := parseTestVault(t, vaults[0])
+	assert.Equal(t, vault.AuthenticationWebAuthnPlatform, parsed.authentication)
+	_, err = parsed.Unlock("irrelevant")
 	unsupported, ok := errors.AsType[*vault.UnsupportedAuthenticationError](err)
 	require.True(t, ok, "passkey recovery must be reported as unsupported: %v", err)
 	assert.Equal(t, vault.AuthenticationWebAuthnPlatform, unsupported.Method)
@@ -199,9 +199,9 @@ func TestExtractIgnoresAStalePasskeyBridgeWhenTheStoreUsesAPassword(t *testing.T
 
 	require.NoError(t, err)
 	require.Len(t, vaults, 1)
-	v := parseTestVault(t, vaults[0])
-	assert.Equal(t, vault.AuthenticationPassword, v.authentication)
-	_, err = v.Unlock("password")
+	parsed := parseTestVault(t, vaults[0])
+	assert.Equal(t, vault.AuthenticationPassword, parsed.authentication)
+	_, err = parsed.Unlock("password")
 	require.NoError(t, err, "a stale passkey bridge must not disable password recovery")
 }
 
@@ -212,27 +212,27 @@ func TestExtractReportsStorageWithoutVault(t *testing.T) {
 	require.ErrorIs(t, err, vault.ErrNotFound)
 }
 
-func keys(records map[string]json.RawMessage) []string {
-	out := make([]string, 0, len(records))
-	for key := range records {
+func keys(entries map[string]json.RawMessage) []string {
+	out := make([]string, 0, len(entries))
+	for key := range entries {
 		out = append(out, key)
 	}
 	return out
 }
 
-// openTestDB holds a password-protected test wallet's records, plus extra ones.
+// openTestDB holds a password-protected test wallet's entries, plus extra ones.
 func openTestDB(t *testing.T, extra map[string]json.RawMessage) *leveldb.DB {
 	t.Helper()
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "password"), &stored))
-	records := make(map[string][]byte, len(stored.Records)+len(extra))
+	entries := make(map[string][]byte, len(stored.Records)+len(extra))
 	for key, value := range stored.Records {
-		records[key] = value
+		entries[key] = value
 	}
 	for key, value := range extra {
-		records[key] = value
+		entries[key] = value
 	}
-	return wallettest.OpenDB(t, records, nil)
+	return wallettest.OpenDB(t, entries, nil)
 }
 
 func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
@@ -287,7 +287,7 @@ func testUnlockSecret(t *testing.T, password string, salt []byte, iterations int
 // makeTestStoredKey encrypts phrase as Wallet Core does, with a cheap scrypt cost to keep the tests fast.
 func makeTestStoredKey(t *testing.T, id, password, phrase string) storedKeyJSON {
 	t.Helper()
-	const n, r, p = 1024, 8, 1
+	const n, r, p = 1024, 8, 1 //nolint:varnamelen // n, r, and p are scrypt's own parameter names
 	salt := []byte("stored-key-salt-0123456789abcdef")
 	iv := []byte("abcdef0123456789")
 	derived, err := scrypt.Key([]byte(password), salt, n, r, p, 32)

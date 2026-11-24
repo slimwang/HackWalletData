@@ -26,16 +26,16 @@ func loadFixture(t *testing.T, name string) json.RawMessage {
 
 // A profile where a wallet was deleted and re-imported: trust:vaultId advanced
 // but the live wallet list stayed under the previous id, so the decrypted Vault
-// names a record that was never written. Captured from a real Trust Wallet
+// names an entry that was never written. Captured from a real Trust Wallet
 // profile; see testdata/README.md.
 func TestRecoverDeletedAndReimportedProfile(t *testing.T) {
-	v := parseTestVault(t, loadFixture(t, "deleted-and-reimported.json"))
-	assert.Equal(t, 210000, v.passwordIterations, "the captured profile records 210000")
+	parsed := parseTestVault(t, loadFixture(t, "deleted-and-reimported.json"))
+	assert.Equal(t, 210000, parsed.passwordIterations, "the captured profile records 210000")
 
-	got, err := v.Unlock(fixturePassword)
+	got, err := parsed.Unlock(fixturePassword)
 
 	require.NoError(t, err, "the captured profile did not unlock")
 	assert.Equal(t, []string{fixtureMnemonic}, got)
-	_, err = v.Unlock("wrong-password")
+	_, err = parsed.Unlock("wrong-password")
 	require.ErrorIs(t, err, vault.ErrCandidateRejected, "the wallet-list fallback must not weaken password rejection")
 }

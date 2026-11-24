@@ -30,7 +30,7 @@ const (
 // errUnauthenticated is a box whose Poly1305 tag rejects the key it was opened with.
 var errUnauthenticated = errors.New("XSalsa20-Poly1305 authentication failed")
 
-// envelope is the raw vault this build records: one seed record beside the master-key record that opens it.
+// envelope is the raw vault this build records: one seed entry beside the master-key entry that opens it.
 type envelope struct {
 	EncryptionKeyStorageKey string          `json:"encryption_key_storage_key"`
 	EncryptionKey           json.RawMessage `json:"encryption_key"`
@@ -88,31 +88,31 @@ func parse(raw []byte) (parsedVault, error) {
 	if !ok || seedIdentifier == "" {
 		return parsedVault{}, fmt.Errorf("unexpected seed storage key %q", stored.SeedStorageKey)
 	}
-	var keyRecord struct {
+	var keyEntry struct {
 		Version      int           `json:"version"`
 		EncryptedKey encryptedText `json:"encryptedKey"`
 	}
-	if err := json.Unmarshal(stored.EncryptionKey, &keyRecord); err != nil {
-		return parsedVault{}, fmt.Errorf("parse encryption-key record: %w", err)
+	if err := json.Unmarshal(stored.EncryptionKey, &keyEntry); err != nil {
+		return parsedVault{}, fmt.Errorf("parse encryption-key entry: %w", err)
 	}
-	if keyRecord.Version != 1 {
-		return parsedVault{}, fmt.Errorf("unsupported encryption-key version %d", keyRecord.Version)
+	if keyEntry.Version != 1 {
+		return parsedVault{}, fmt.Errorf("unsupported encryption-key version %d", keyEntry.Version)
 	}
-	var seedRecord struct {
+	var seedEntry struct {
 		Version int           `json:"version"`
 		Content encryptedText `json:"content"`
 	}
-	if err := json.Unmarshal(stored.Seed, &seedRecord); err != nil {
-		return parsedVault{}, fmt.Errorf("parse seed record: %w", err)
+	if err := json.Unmarshal(stored.Seed, &seedEntry); err != nil {
+		return parsedVault{}, fmt.Errorf("parse seed entry: %w", err)
 	}
-	if seedRecord.Version != 1 {
-		return parsedVault{}, fmt.Errorf("unsupported seed-record version %d", seedRecord.Version)
+	if seedEntry.Version != 1 {
+		return parsedVault{}, fmt.Errorf("unsupported seed-entry version %d", seedEntry.Version)
 	}
-	masterKey, err := decodeBox(keyRecord.EncryptedKey)
+	masterKey, err := decodeBox(keyEntry.EncryptedKey)
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("master key: %w", err)
 	}
-	seed, err := decodeBox(seedRecord.Content)
+	seed, err := decodeBox(seedEntry.Content)
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("seed: %w", err)
 	}
@@ -211,7 +211,7 @@ func (v parsedVault) Unlock(password string) ([]string, error) {
 	}
 	plaintext, err := v.seed.open(masterKey)
 	if err != nil {
-		return nil, fmt.Errorf("authenticate seed record: %w", err)
+		return nil, fmt.Errorf("authenticate seed entry: %w", err)
 	}
 	return v.recoverSeed(plaintext)
 }

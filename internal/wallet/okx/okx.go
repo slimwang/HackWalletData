@@ -20,7 +20,7 @@ const (
 	Format      = "okx-keyring-controller-v2"
 )
 
-// controllerKeys hold the KeyringController: the live record first, then the backup OKX keeps beside it.
+// controllerKeys hold the KeyringController: the live entry first, then the backup OKX keeps beside it.
 var controllerKeys = []string{"KeyringController", "backupKeyring"}
 
 // Extract records this machine's device facts beside the controller, as a device-bound vault cannot be
@@ -35,11 +35,11 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	v, err := parse(raw)
+	parsed, err := parse(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := v.devicePassword(); err != nil {
+	if _, err := parsed.devicePassword(); err != nil {
 		if deviceErr != nil {
 			return nil, nil, fmt.Errorf("%w: %w", err, deviceErr)
 		}
@@ -48,7 +48,7 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, nil, nil
 }
 
-// readController returns the first controller record whose vaultV2 parses, or why the last one present did not.
+// readController returns the first controller entry whose vaultV2 parses, or why the last one present did not.
 func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	var lastErr error
 	for _, key := range controllerKeys {
@@ -73,7 +73,7 @@ func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	if lastErr != nil {
 		return "", nil, lastErr
 	}
-	return "", nil, fmt.Errorf("%w: no KeyringController or backupKeyring record", vault.ErrNotFound)
+	return "", nil, fmt.Errorf("%w: no KeyringController or backupKeyring entry", vault.ErrNotFound)
 }
 
 // Parse decodes a raw OKX Wallet vault without a password.
