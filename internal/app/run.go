@@ -50,7 +50,7 @@ func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wall
 }
 
 // runExtraction reads one wallet's captured storage; storage gone since planning is absent, as a missing extension is.
-func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction Extraction) (Result, []bundle.Record) {
+func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction plannedExtraction) (Result, []bundle.Record) {
 	storageCopyPath, err := dirSnapshot.Path(extraction.StorageRelativePath)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -64,6 +64,7 @@ func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extr
 		records, err = newRecords(dir, extraction, vaults)
 	}
 	outcome, err := extractionOutcome(len(records), skipped, err)
+	log.Debugf("%s/%s: %s, %d vault(s), %d skipped", extraction.Profile.Name, extraction.Wallet.Name, outcome, len(records), len(skipped))
 	result := newResult(dir, extraction, outcome, err)
 	result.Vaults, result.Skipped = len(records), skipped
 	return result, records
@@ -82,7 +83,7 @@ func readVaults(
 }
 
 // newRecords keeps one record per distinct vault, as an extension can hold the same vault under two keys.
-func newRecords(dir browser.UserDataDir, extraction Extraction, vaults []jsontext.Value) ([]bundle.Record, error) {
+func newRecords(dir browser.UserDataDir, extraction plannedExtraction, vaults []jsontext.Value) ([]bundle.Record, error) {
 	var records []bundle.Record
 	for _, raw := range vaults {
 		record, err := bundle.NewRecord(bundle.Record{
@@ -92,9 +93,11 @@ func newRecords(dir browser.UserDataDir, extraction Extraction, vaults []jsontex
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(records, func(kept bundle.Record) bool { return kept.ID == record.ID }) {
-			records = append(records, record)
+		if slices.ContainsFunc(records, func(kept bundle.Record) bool { return kept.ID == record.ID }) {
+			log.Debugf("%s/%s: %s is held twice; keeping one", extraction.Profile.Name, extraction.Wallet.Name, record.ID)
+			continue
 		}
+		records = append(records, record)
 	}
 	return records, nil
 }
@@ -116,7 +119,7 @@ func extractionOutcome(vaults int, skipped []error, err error) (Outcome, error) 
 	}
 }
 
-func errorResults(dir browser.UserDataDir, extractions []Extraction, err error) []Result {
+func errorResults(dir browser.UserDataDir, extractions []plannedExtraction, err error) []Result {
 	results := make([]Result, len(extractions))
 	for i, extraction := range extractions {
 		results[i] = newResult(dir, extraction, OutcomeError, err)

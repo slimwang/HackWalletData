@@ -51,13 +51,13 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 // at most one dir's copies are on disk. Its summary holds every outcome, whether or not a bundle was written; its
 // error means none was.
 func Archive(ctx context.Context, options ArchiveOptions) (ArchiveSummary, error) {
-	discovery := discover(options.Browsers, options.ProfilePath)
-	summary := ArchiveSummary{DirFailures: discovery.DirFailures}
-	if len(discovery.Dirs) == 0 {
+	found := discover(options.Browsers, options.ProfilePath)
+	summary := ArchiveSummary{DirFailures: found.DirFailures}
+	if len(found.Dirs) == 0 {
 		return summary, errors.New("no wallet extension storage found")
 	}
 	var records []bundle.Record
-	for _, dir := range discovery.Dirs {
+	for _, dir := range found.Dirs {
 		if err := ctx.Err(); err != nil {
 			return summary, fmt.Errorf("run stopped: %w", err)
 		}

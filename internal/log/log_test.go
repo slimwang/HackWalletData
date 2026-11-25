@@ -37,11 +37,21 @@ func TestErrorIsNeverSuppressed(t *testing.T) {
 
 func TestVerboseDebugIncludesTheCallersFileAndLine(t *testing.T) {
 	buffer := capture(t)
-	SetVerbose()
+	SetVerbose(true)
 
 	Debugf("located")
 
 	assert.Regexp(t, `^\[DBG\] log_test\.go:\d+: located\n$`, buffer.String())
+}
+
+func TestSetVerboseFalseHidesDebugAgain(t *testing.T) {
+	buffer := capture(t)
+	SetVerbose(true)
+	SetVerbose(false)
+
+	Debugf("hidden")
+
+	assert.Empty(t, buffer.String())
 }
 
 func TestMultilineMessageIsIndented(t *testing.T) {

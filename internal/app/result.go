@@ -45,7 +45,7 @@ type Result struct {
 	Err     error   // why the extraction failed, or why storage that is present held no vault
 }
 
-func newResult(dir browser.UserDataDir, extraction Extraction, outcome Outcome, err error) Result {
+func newResult(dir browser.UserDataDir, extraction plannedExtraction, outcome Outcome, err error) Result {
 	return Result{
 		Browser: dir.Browser.Name, Profile: extraction.Profile.Name, Wallet: extraction.Wallet.Name, Outcome: outcome,
 		Err: relativeError(err, dir.Path),

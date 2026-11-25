@@ -91,6 +91,15 @@ func TestReadRejectsDuplicateMemberNames(t *testing.T) {
 	require.ErrorContains(t, err, `duplicate object member name "schema_version"`)
 }
 
+func TestReadAtMostStopsPastTheLimit(t *testing.T) {
+	data, err := readAtMost(strings.NewReader("1234"), 4)
+	require.NoError(t, err)
+	assert.Equal(t, "1234", string(data))
+
+	_, err = readAtMost(strings.NewReader("12345"), 4)
+	require.ErrorContains(t, err, "larger than 4 bytes")
+}
+
 func TestReadRejectsAnyOtherSchemaVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "other.hwd")
 	require.NoError(t, os.WriteFile(path, []byte(`{"schema_version":2,"vaults":[]}`), 0o600))

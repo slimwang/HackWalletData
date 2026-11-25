@@ -14,22 +14,22 @@ import (
 func TestDiscoverDropsProfilesWithoutWalletStorage(t *testing.T) {
 	userDataDir := newUserDataDir(t)
 
-	discovery := discover([]browser.Browser{chrome(t)}, userDataDir)
+	found := discover([]browser.Browser{chrome(t)}, userDataDir)
 
-	assert.Empty(t, discovery.DirFailures)
-	assert.Equal(t, []browser.UserDataDir{chromeDir(t, userDataDir, "Default")}, discovery.Dirs)
+	assert.Empty(t, found.DirFailures)
+	assert.Equal(t, []browser.UserDataDir{chromeDir(t, userDataDir, "Default")}, found.Dirs)
 }
 
 func TestDiscoverReportsAnUnreadableUserDataDir(t *testing.T) {
 	notADir := filepath.Join(t.TempDir(), "file")
 	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
 
-	discovery := discover([]browser.Browser{chrome(t)}, notADir)
+	found := discover([]browser.Browser{chrome(t)}, notADir)
 
-	assert.Empty(t, discovery.Dirs)
-	require.Len(t, discovery.DirFailures, 1)
-	assert.Equal(t, "chrome", discovery.DirFailures[0].Browser)
-	require.Error(t, discovery.DirFailures[0].Err)
+	assert.Empty(t, found.Dirs)
+	require.Len(t, found.DirFailures, 1)
+	assert.Equal(t, "chrome", found.DirFailures[0].Browser)
+	require.Error(t, found.DirFailures[0].Err)
 }
 
 func TestDiscoverBrowserRejectsABrowserWithoutABasePackage(t *testing.T) {

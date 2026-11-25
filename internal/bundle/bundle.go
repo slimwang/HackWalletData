@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -48,11 +49,20 @@ func New(toolVersion string, vaults []Record, summary []SummaryRow) Bundle {
 	}
 }
 
+// maxBytes bounds what Read loads, far above a real bundle's few kilobytes per vault, so a corrupt or hostile file
+// fails before it fills memory.
+const maxBytes = 64 << 20
+
 // Read loads the bundle at path and validates it, every record included.
 func Read(path string) (Bundle, error) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return Bundle{}, err
+	}
+	defer file.Close()
+	data, err := readAtMost(file, maxBytes)
+	if err != nil {
+		return Bundle{}, fmt.Errorf("%s: %w", path, err)
 	}
 
 	// json/v2 rejects duplicate names and invalid UTF-8, so a tampered bundle cannot mean two things at once.
@@ -64,6 +74,17 @@ func Read(path string) (Bundle, error) {
 		return Bundle{}, err
 	}
 	return bundle, nil
+}
+
+func readAtMost(reader io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("larger than %d bytes, which no .hwd bundle is", limit)
+	}
+	return data, nil
 }
 
 // Validate checks the schema version and that each record is unique and still matches its contents.

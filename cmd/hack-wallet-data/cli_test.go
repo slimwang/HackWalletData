@@ -51,6 +51,17 @@ func TestHelpVersionAndUsageExitCodes(t *testing.T) {
 	}
 }
 
+// Every test runs through run, so a verbose run must not leave debug lines on for the next one.
+func TestVerboseLastsOneRun(t *testing.T) {
+	code, _, stderr := runCLI(t, "-v", "version")
+	require.Equal(t, 0, code)
+	assert.Regexp(t, `\[DBG\] root\.go:\d+: hack-wallet-data `, stderr)
+
+	code, _, stderr = runCLI(t, "version")
+	require.Equal(t, 0, code)
+	assert.NotContains(t, stderr, "[DBG]")
+}
+
 func TestNoSubcommandPrintsHelp(t *testing.T) {
 	code, stdout, stderr := runCLI(t)
 	require.Equal(t, 0, code)

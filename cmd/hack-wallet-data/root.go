@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -83,9 +84,9 @@ For authorized security research and defensive wallet recovery only.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRun: func(*cobra.Command, []string) {
-			if verbose {
-				log.SetVerbose()
-			}
+			log.SetVerbose(verbose)
+			version, commit, _ := versionInfo()
+			log.Debugf("hack-wallet-data %s (%s), %s %s/%s", version, commit, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 		},
 	}
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "enable debug logging")

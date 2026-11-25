@@ -12,7 +12,7 @@ import (
 )
 
 // extractionNames lists extractions as profile/wallet: storage, since a wallet carries functions DeepEqual cannot compare.
-func extractionNames(extractions []Extraction) []string {
+func extractionNames(extractions []plannedExtraction) []string {
 	names := make([]string, len(extractions))
 	for i, extraction := range extractions {
 		names[i] = extraction.Profile.Name + "/" + extraction.Wallet.Name + ": " + extraction.StorageRelativePath

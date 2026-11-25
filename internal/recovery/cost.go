@@ -13,8 +13,9 @@ import (
 // vault records its own cost parameters, so a crafted bundle could otherwise stall every worker or exhaust memory.
 var ErrCostOutOfBounds = errors.New("key derivation cost out of bounds")
 
-// Each bound sits far above the costliest vault in the lab, OKX's 661791 PBKDF2 iterations and Trust's scrypt N=16384,
-// r=8, p=4, and far below what would stall a machine on every candidate.
+// Each bound sits far above the costliest derivations in the labs, Trust's unlock secret (210000 PBKDF2-SHA512
+// iterations over 8 blocks) and its scrypt N=16384, r=8, p=4, and far below what would stall a machine on every
+// candidate.
 const (
 	maxPBKDF2Blocks = 10_000_000 // iterations × the hash blocks one key takes
 	maxScryptMemory = 1 << 30    // bytes; scrypt holds 128·N·r of them

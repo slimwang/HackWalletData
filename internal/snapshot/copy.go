@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/slimwang/hackwalletdata/internal/log"
 )
 
 // errSourceChanged reports that the browser wrote to the LevelDB directory while
@@ -28,6 +30,7 @@ type fileState struct {
 func copyDir(source, destination string) error {
 	return retryWhileSourceChanges(func(attempt int) error {
 		if attempt > 0 {
+			log.Debugf("%s changed while it was copied; copying again (attempt %d of %d)", source, attempt+1, copyAttempts)
 			if err := os.RemoveAll(destination); err != nil {
 				return err
 			}

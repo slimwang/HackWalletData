@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/export"
+	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
@@ -88,7 +90,7 @@ func (s RestoreSummary) Mnemonics() int {
 // the result directory. A failing vault never stops the others. Its summary holds every vault it tried; its error
 // means no result file was written.
 func Restore(ctx context.Context, options RestoreOptions) (RestoreSummary, error) {
-	loaded, err := bundle.Read(options.BundlePath)
+	loaded, err := readBundle(options.BundlePath)
 	if err != nil {
 		return RestoreSummary{}, err
 	}
@@ -117,7 +119,11 @@ func restoreVault(ctx context.Context, record bundle.Record, options RestoreOpti
 	if err != nil {
 		return nil, err
 	}
-	return recovery.Unlock(ctx, sealed, options.Candidates, options.Workers)
+	started := time.Now()
+	mnemonics, err := recovery.Unlock(ctx, sealed, options.Candidates, options.Workers)
+	log.Debugf("%s/%s: %d candidate(s), done in %s", record.Wallet, record.ID, len(options.Candidates),
+		time.Since(started).Round(time.Millisecond))
+	return mnemonics, err
 }
 
 func selectRecords(records []bundle.Record, wallets []wallet.Wallet) []bundle.Record {

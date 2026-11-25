@@ -5,12 +5,13 @@ package privatefile
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
 
-// Write writes data to a new file at path through a synced temporary file in the same directory, created 0600, and
-// refuses to replace a file that exists before or appears during the write.
+// Write writes data to a new file at path through a synced temporary file in the same directory, which os.CreateTemp
+// makes 0600. It never replaces a file at path, including one that appears while it writes.
 func Write(path string, data []byte) (err error) {
 	if path == "" {
 		return errors.New("output path is required")
@@ -31,9 +32,6 @@ func Write(path string, data []byte) (err error) {
 		}
 	}()
 
-	if err = file.Chmod(0o600); err != nil {
-		return err
-	}
 	if _, err = file.Write(data); err != nil {
 		return err
 	}
@@ -43,7 +41,21 @@ func Write(path string, data []byte) (err error) {
 	if err = file.Close(); err != nil {
 		return err
 	}
-	if err = refuseExisting(path); err != nil {
+	return publish(tempPath, path, os.Link)
+}
+
+// publish names the finished temporary file path. A hard link fails atomically when path exists, where a rename would
+// replace it; a filesystem without hard links, such as FAT or exFAT, falls back to checking path right before renaming.
+func publish(tempPath, path string, link func(oldname, newname string) error) error {
+	err := link(tempPath, path)
+	switch {
+	case err == nil:
+		_ = os.Remove(tempPath) // path is complete; a leftover temporary name would only repeat it
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("output file already exists: %s", path)
+	}
+	if err := refuseExisting(path); err != nil {
 		return err
 	}
 	return os.Rename(tempPath, path)

@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -84,6 +85,53 @@ func TestUnlockStopsWhenCanceled(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+// blockingVault rejects every candidate, but holds each attempt until release closes.
+type blockingVault struct {
+	started  chan struct{}
+	release  chan struct{}
+	once     sync.Once
+	attempts atomic.Int32
+}
+
+func (v *blockingVault) Describe() vault.Description { return vault.Description{} }
+
+func (v *blockingVault) Unlock(string) ([]string, error) {
+	v.attempts.Add(1)
+	v.once.Do(func() { close(v.started) })
+	<-v.release
+	return nil, vault.ErrCandidateRejected
+}
+
+// Ctrl-C during an attempt stops the run once the attempts in flight return, without trying the rest.
+func TestUnlockStopsWhenCanceledMidAttempt(t *testing.T) {
+	const candidateCount = 100
+	ctx, cancel := context.WithCancel(t.Context())
+	blocking := &blockingVault{started: make(chan struct{}), release: make(chan struct{})}
+	go func() {
+		<-blocking.started
+		cancel()
+		close(blocking.release)
+	}()
+
+	_, err := Unlock(ctx, blocking, make([]string, candidateCount), 2)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Less(t, blocking.attempts.Load(), int32(candidateCount))
+}
+
+// Several workers can match at once; the first answer wins and the others return without blocking.
+func TestUnlockReturnsOneAnswerWhenSeveralCandidatesMatch(t *testing.T) {
+	candidates := make([]string, 64)
+	for i := range candidates {
+		candidates[i] = "correct"
+	}
+
+	mnemonics, err := Unlock(t.Context(), &fakeVault{password: "correct"}, candidates, 8)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mnemonic for correct"}, mnemonics)
+}
+
 func layers(kdfs ...vault.KDF) vault.Description {
 	description := vault.Description{}
 	for _, kdf := range kdfs {
@@ -96,6 +144,7 @@ func layers(kdfs ...vault.KDF) vault.Description {
 func TestUnlockAcceptsTheCostOfEveryLabVault(t *testing.T) {
 	fake := &fakeVault{password: "correct", description: layers(
 		vault.KDF{Algorithm: vault.PBKDF2SHA256, Iterations: 661791, KeyBytes: 32},
+		vault.KDF{Algorithm: vault.PBKDF2SHA256, Iterations: 900000, KeyBytes: 32},
 		vault.KDF{Algorithm: vault.PBKDF2SHA512, Iterations: 210000, KeyBytes: 512},
 		vault.KDF{Algorithm: vault.Scrypt, N: 16384, R: 8, P: 4, KeyBytes: 32},
 	)}

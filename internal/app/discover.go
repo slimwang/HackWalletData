@@ -2,26 +2,34 @@ package app
 
 import (
 	"github.com/slimwang/hackwalletdata/internal/browser"
+	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// Discovery is every user data dir that holds wallet storage, and each browser whose data could not be read, which
+// discovery is every user data dir that holds wallet storage, and each browser whose data could not be read, which
 // is reported rather than taken as absence.
-type Discovery struct {
+type discovery struct {
 	Dirs        []browser.UserDataDir
 	DirFailures []DirFailure
 }
 
-func discover(browsers []browser.Browser, profilePath string) Discovery {
-	var discovery Discovery
+func discover(browsers []browser.Browser, profilePath string) discovery {
+	var found discovery
 	for _, targetBrowser := range browsers {
 		dirs, err := discoverBrowser(targetBrowser, profilePath)
-		discovery.Dirs = append(discovery.Dirs, dropProfilesWithoutStorage(dirs)...)
+		kept := dropProfilesWithoutStorage(dirs)
+		for _, dir := range kept {
+			log.Debugf("%s: %s holds wallet storage in %d profile(s)", targetBrowser.Name, dir.Path, len(dir.Profiles))
+		}
+		if len(kept) == 0 && err == nil {
+			log.Debugf("%s: no profile holds wallet storage", targetBrowser.Name)
+		}
+		found.Dirs = append(found.Dirs, kept...)
 		if err != nil {
-			discovery.DirFailures = append(discovery.DirFailures, DirFailure{Browser: targetBrowser.Name, Err: err})
+			found.DirFailures = append(found.DirFailures, DirFailure{Browser: targetBrowser.Name, Err: err})
 		}
 	}
-	return discovery
+	return found
 }
 
 // dropProfilesWithoutStorage drops the profiles where no supported wallet keeps storage, and a dir left with none. It

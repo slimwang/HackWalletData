@@ -53,9 +53,13 @@ func newLogger(out io.Writer) *logger {
 	return created
 }
 
-// SetVerbose lowers the minimum level to debug, as -v does.
-func SetVerbose() {
-	std.minLevel.Store(int32(debugLevel))
+// SetVerbose shows debug lines when verbose is set, as -v does, and hides them otherwise.
+func SetVerbose(verbose bool) {
+	minLevel := infoLevel
+	if verbose {
+		minLevel = debugLevel
+	}
+	std.minLevel.Store(int32(minLevel))
 }
 
 // SetOutput redirects every line, so the command layer can send them to the stderr it was handed.

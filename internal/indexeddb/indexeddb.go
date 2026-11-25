@@ -9,18 +9,18 @@ import (
 	"unicode/utf16"
 )
 
-// KeyType is the byte an encoded IndexedDB key starts with.
-type KeyType byte
+// keyType is the byte an encoded IndexedDB key starts with.
+type keyType byte
 
 // Key types, from Chrome's content/browser/indexed_db key encoding.
 const (
-	KeyTypeNull   KeyType = 0 // also the encoding of an invalid key
-	KeyTypeString KeyType = 1
-	KeyTypeDate   KeyType = 2
-	KeyTypeNumber KeyType = 3
-	KeyTypeArray  KeyType = 4
-	KeyTypeMinKey KeyType = 5
-	KeyTypeBinary KeyType = 6
+	keyTypeNull   keyType = 0 // also the encoding of an invalid key
+	keyTypeString keyType = 1
+	keyTypeDate   keyType = 2
+	keyTypeNumber keyType = 3
+	keyTypeArray  keyType = 4
+	keyTypeMinKey keyType = 5
+	keyTypeBinary keyType = 6
 )
 
 // Index IDs of the records an object store keeps under its own prefix.
@@ -47,7 +47,7 @@ const (
 // those units big-endian.
 func StringKey(value string) []byte {
 	units := utf16.Encode([]rune(value))
-	key := binary.AppendUvarint([]byte{byte(KeyTypeString)}, uint64(len(units)))
+	key := binary.AppendUvarint([]byte{byte(keyTypeString)}, uint64(len(units)))
 	for _, unit := range units {
 		key = binary.BigEndian.AppendUint16(key, unit)
 	}
@@ -56,7 +56,7 @@ func StringKey(value string) []byte {
 
 // ArrayKey encodes an IndexedDB array key from its already encoded elements.
 func ArrayKey(elements ...[]byte) []byte {
-	key := binary.AppendUvarint([]byte{byte(KeyTypeArray)}, uint64(len(elements)))
+	key := binary.AppendUvarint([]byte{byte(keyTypeArray)}, uint64(len(elements)))
 	for _, element := range elements {
 		key = append(key, element...)
 	}
@@ -270,18 +270,18 @@ func compareEncodedIDBKey(a, b []byte) (int, []byte, []byte, bool) {
 	if !okA || !okB {
 		return 0, nil, nil, false
 	}
-	rankA, okA := keyTypeRank(KeyType(typeA))
-	rankB, okB := keyTypeRank(KeyType(typeB))
+	rankA, okA := keyTypeRank(keyType(typeA))
+	rankB, okB := keyTypeRank(keyType(typeB))
 	if !okA || !okB {
 		return 0, nil, nil, false
 	}
 	if rankA != rankB {
 		return cmp.Compare(rankA, rankB), restA, restB, true
 	}
-	switch KeyType(typeA) {
-	case KeyTypeNull, KeyTypeMinKey: // sentinels without a payload
+	switch keyType(typeA) {
+	case keyTypeNull, keyTypeMinKey:
 		return 0, restA, restB, true
-	case KeyTypeArray:
+	case keyTypeArray:
 		countA, restA, okA := takeUvarint(restA)
 		countB, restB, okB := takeUvarint(restB)
 		if !okA || !okB {
@@ -296,11 +296,11 @@ func compareEncodedIDBKey(a, b []byte) (int, []byte, []byte, bool) {
 			restA, restB = nextA, nextB
 		}
 		return cmp.Compare(countA, countB), restA, restB, true
-	case KeyTypeBinary:
+	case keyTypeBinary:
 		return compareLengthPrefixedBytes(restA, restB, 1)
-	case KeyTypeString: // UTF-16BE code units
+	case keyTypeString:
 		return compareLengthPrefixedBytes(restA, restB, 2)
-	case KeyTypeDate, KeyTypeNumber: // host-endian IEEE754 in the legacy format
+	case keyTypeDate, keyTypeNumber:
 		if len(restA) < 8 || len(restB) < 8 {
 			return 0, nil, nil, false
 		}
@@ -313,21 +313,21 @@ func compareEncodedIDBKey(a, b []byte) (int, []byte, []byte, bool) {
 }
 
 // keyTypeRank is the order IndexedDB sorts key types in: the minimum sentinel first, the null sentinel last.
-func keyTypeRank(keyType KeyType) (int, bool) {
-	switch keyType {
-	case KeyTypeMinKey:
+func keyTypeRank(typeByte keyType) (int, bool) {
+	switch typeByte {
+	case keyTypeMinKey:
 		return -1, true
-	case KeyTypeNumber:
+	case keyTypeNumber:
 		return 0, true
-	case KeyTypeDate:
+	case keyTypeDate:
 		return 1, true
-	case KeyTypeString:
+	case keyTypeString:
 		return 2, true
-	case KeyTypeBinary:
+	case keyTypeBinary:
 		return 3, true
-	case KeyTypeArray:
+	case keyTypeArray:
 		return 4, true
-	case KeyTypeNull:
+	case keyTypeNull:
 		return 5, true
 	default:
 		return 0, false
