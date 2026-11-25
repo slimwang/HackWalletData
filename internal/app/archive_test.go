@@ -15,6 +15,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
+	"github.com/slimwang/hackwalletdata/internal/wallet/okx"
 )
 
 func TestValidateArchive(t *testing.T) {
@@ -115,10 +116,13 @@ func TestArchiveWritesTheBundleAndReportsEveryWallet(t *testing.T) {
 	rows := make(map[string]bundle.SummaryRow, len(written.Summary))
 	for _, row := range written.Summary {
 		rows[row.Wallet] = row
+		assert.NotContains(t, row.Detail, options.ProfilePath, "a bundle never names the collecting machine's paths")
+		assert.NotContains(t, row.Detail, filepath.Clean(os.TempDir()))
 	}
 	assert.Equal(t, bundle.SummaryRow{Browser: "chrome", Profile: "Default", Wallet: "metamask", Outcome: "ok", Vaults: 1}, rows["metamask"])
 	assert.Equal(t, "error", rows["okx"].Outcome)
-	assert.Contains(t, rows["okx"].Detail, "storage holds no LevelDB files")
+	okxStorage := filepath.Join("Default", "Local Extension Settings", okx.ExtensionID)
+	assert.Equal(t, okxStorage+": storage holds no LevelDB files", rows["okx"].Detail, "paths are relative to the user data dir")
 	assert.Equal(t, "absent", rows["binance"].Outcome)
 	assert.Contains(t, rows["binance"].Detail, vault.ErrNotFound.Error())
 }

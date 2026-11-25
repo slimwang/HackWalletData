@@ -29,11 +29,10 @@ const (
 	keyBytes              = 32 // AES-256
 )
 
-// envelope is the raw vault this build records: the IndexedDB entry exactly as stored. Its JSON names are part of
-// the .hwd format, so they keep the word record.
+// envelope is the raw vault this build records: the IndexedDB entry exactly as stored, key and value.
 type envelope struct {
-	RecordKeyBase64   string `json:"record_key_base64"`
-	RecordValueBase64 string `json:"record_value_base64"`
+	EntryKeyBase64   string `json:"entry_key_base64"`
+	EntryValueBase64 string `json:"entry_value_base64"`
 }
 
 type secretJSON struct {
@@ -67,14 +66,14 @@ func parse(raw []byte) (parsedVault, error) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)
 	}
-	key, err := base64.StdEncoding.DecodeString(stored.RecordKeyBase64)
+	key, err := base64.StdEncoding.DecodeString(stored.EntryKeyBase64)
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("decode IndexedDB key: %w", err)
 	}
 	if !isSecretsEntryKey(key) {
 		return parsedVault{}, errors.New("IndexedDB entry is not secrets-id")
 	}
-	value, err := base64.StdEncoding.DecodeString(stored.RecordValueBase64)
+	value, err := base64.StdEncoding.DecodeString(stored.EntryValueBase64)
 	if err != nil {
 		return parsedVault{}, fmt.Errorf("decode IndexedDB value: %w", err)
 	}

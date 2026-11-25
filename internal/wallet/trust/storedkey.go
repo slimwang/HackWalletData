@@ -27,7 +27,6 @@ var errStoredKeyMAC = errors.New("StoredKey MAC verification failed")
 // storedKeyJSON is Wallet Core's StoredKey, a Web3 Secret Storage keystore.
 type storedKeyJSON struct {
 	ID     string `json:"id"`
-	Name   string `json:"name"`
 	Type   string `json:"type"`
 	Crypto struct {
 		Cipher       string `json:"cipher"`
@@ -74,8 +73,8 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 		return storedKey{}, fmt.Errorf("unsupported StoredKey KDF/cipher %q/%q", stored.Crypto.KDF, stored.Crypto.Cipher)
 	}
 	params := stored.Crypto.KDFParams
-	if !safeScryptParams(params.N, params.R, params.P, params.DKLen) {
-		return storedKey{}, fmt.Errorf("unsafe or unsupported scrypt parameters for StoredKey %q", storageID)
+	if !supportedScryptParams(params.N, params.R, params.P, params.DKLen) {
+		return storedKey{}, fmt.Errorf("unsupported scrypt parameters for StoredKey %q", storageID)
 	}
 	ciphertext, err := decodeHex(stored.Crypto.Ciphertext)
 	if err != nil || len(ciphertext) == 0 {
@@ -100,10 +99,10 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 	}, nil
 }
 
-// safeScryptParams bounds what a crafted bundle could make each password attempt cost.
-func safeScryptParams(n, r, p, dkLen int) bool { //nolint:varnamelen // n, r, and p are scrypt's own parameter names
-	powerOfTwo := n >= 2 && n&(n-1) == 0
-	return dkLen == 32 && powerOfTwo && n <= 1<<20 && r > 0 && p > 0 && int64(r)*int64(p) < 1<<30
+// supportedScryptParams accepts what Wallet Core writes: a power-of-two N and a 32-byte key, half for AES and half for
+// the MAC. recovery bounds what the parameters cost, as it does for every wallet.
+func supportedScryptParams(n, r, p, dkLen int) bool {
+	return dkLen == 32 && n >= 2 && n&(n-1) == 0 && r > 0 && p > 0
 }
 
 func (k storedKey) holdsMnemonic() bool {

@@ -77,7 +77,11 @@ func isRegularFile(filePath string) bool {
 func readUserDataDir(chromiumBrowser browser.Browser, userDataDirPath string) (browser.UserDataDir, error) {
 	entries, err := os.ReadDir(userDataDirPath)
 	if err != nil {
-		return browser.UserDataDir{}, fmt.Errorf("%s: %w", userDataDirPath, err)
+		// The operator named this dir, or it is the browser's default; its path would only add the user name.
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			err = pathErr.Err
+		}
+		return browser.UserDataDir{}, fmt.Errorf("read user data dir: %w", err)
 	}
 	var names []string
 	for _, entry := range entries {

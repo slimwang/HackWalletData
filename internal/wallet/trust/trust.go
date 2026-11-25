@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/syndtr/goleveldb/leveldb"
 	"github.com/syndtr/goleveldb/leveldb/util"
@@ -42,7 +43,11 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	if err != nil {
 		return nil, skipped, err
 	}
-	raw, err := json.Marshal(envelope{Records: entries})
+	passkeyActive, err := readPasskeyActive(db)
+	if err != nil {
+		return nil, skipped, err
+	}
+	raw, err := json.Marshal(envelope{Entries: entries, PasskeyActive: passkeyActive})
 	if err != nil {
 		return nil, skipped, err
 	}
@@ -52,8 +57,8 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, skipped, nil
 }
 
-// readFixedEntries copies the password KDF and the vault, which every Trust Wallet holds, and the store and
-// passkey bridge, which only some do.
+// readFixedEntries copies the password KDF and the vault, which every Trust Wallet holds, and the passkey bridge,
+// which only some do.
 func readFixedEntries(db *leveldb.DB, entries map[string]json.RawMessage) error {
 	for _, key := range []string{passwordKDFKey, vaultKey} {
 		found, err := readEntry(db, entries, key)
@@ -64,7 +69,7 @@ func readFixedEntries(db *leveldb.DB, entries map[string]json.RawMessage) error 
 			return fmt.Errorf("%w: no %s entry", vault.ErrNotFound, key)
 		}
 	}
-	for _, key := range []string{storeKey, passkeyVaultKey, passkeyKDFKey} {
+	for _, key := range []string{passkeyVaultKey, passkeyKDFKey} {
 		if _, err := readEntry(db, entries, key); err != nil {
 			return err
 		}
@@ -85,6 +90,45 @@ func readEntry(db *leveldb.DB, entries map[string]json.RawMessage, key string) (
 	}
 	entries[key] = value
 	return true, nil
+}
+
+// readPasskeyActive reads whether the persisted store names a passkey, the one fact recovery needs from the store. It
+// is nil when the store is missing or unreadable.
+func readPasskeyActive(db *leveldb.DB) (*bool, error) {
+	value, err := db.Get([]byte(storeKey), nil)
+	if errors.Is(err, leveldb.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", storeKey, err)
+	}
+	named, known := storeNamesPasskey(value)
+	if !known {
+		return nil, nil
+	}
+	return new(named), nil
+}
+
+// storeNamesPasskey reads settings.passkeyId from the persisted store, the third element of ["persist", n, state].
+func storeNamesPasskey(value []byte) (named, known bool) {
+	decoded, err := storedjson.Unquote(value)
+	if err != nil {
+		return false, false
+	}
+	var persisted []json.RawMessage
+	if err := json.Unmarshal(decoded, &persisted); err != nil || len(persisted) < 3 {
+		return false, false
+	}
+	var state struct {
+		Settings struct {
+			PasskeyID json.RawMessage `json:"passkeyId"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(persisted[2], &state); err != nil {
+		return false, false
+	}
+	passkeyID := strings.TrimSpace(string(state.Settings.PasskeyID))
+	return passkeyID != "" && passkeyID != "null" && passkeyID != `""`, true
 }
 
 // readWalletLists copies each wallet list and the StoredKeys it names; at least one list must be readable.
@@ -122,13 +166,36 @@ func readStoredKeys(db *leveldb.DB, entries map[string]json.RawMessage, walletID
 			skipped = append(skipped, fmt.Errorf("StoredKey %q named by %q: %w", walletID, listKey, err))
 			continue
 		}
-		if !json.Valid(stored) {
-			skipped = append(skipped, fmt.Errorf("StoredKey %q is not valid JSON", walletID))
+		minimal, err := minimalStoredKey(stored)
+		if err != nil {
+			skipped = append(skipped, fmt.Errorf("StoredKey %q: %w", walletID, err))
 			continue
 		}
-		entries[walletID] = stored
+		entries[walletID] = minimal
 	}
 	return skipped
+}
+
+// storedKeyFields are the StoredKey fields recovery reads, and the only ones a bundle keeps: activeAccounts alone lists
+// every address and extended public key the wallet derived, which would show its holdings to anyone with the bundle.
+var storedKeyFields = []string{"id", "type", "crypto"}
+
+func minimalStoredKey(value []byte) (json.RawMessage, error) {
+	decoded, err := storedjson.Unquote(value)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(decoded, &fields); err != nil {
+		return nil, fmt.Errorf("not a JSON object: %w", err)
+	}
+	kept := make(map[string]json.RawMessage, len(storedKeyFields))
+	for _, name := range storedKeyFields {
+		if field, ok := fields[name]; ok {
+			kept[name] = field
+		}
+	}
+	return json.Marshal(kept)
 }
 
 // decodeWalletList returns the StoredKey IDs a wallet list holds, refusing an empty one.

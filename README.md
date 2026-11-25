@@ -115,6 +115,8 @@ hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out
 
 Recovered mnemonics are written to `results/mnemonic.json` (or `mnemonic.csv`). The matched password is never written to the result.
 
+A raw vault records its own key-derivation cost, so `restore` refuses a vault that would cost more than fixed bounds before trying any candidate: 10,000,000 PBKDF2 hash blocks, and for scrypt 1 GiB of memory and 2^24 blocks. Every vault in the lab costs a small fraction of that, so a crafted bundle cannot stall the machine.
+
 ### Other commands
 
 ```console
@@ -134,7 +136,7 @@ The bundle is schema version 1, and this build reads only that version. It holds
 
 Beside the records, `summary` keeps one row per browser, profile, and wallet that `archive` looked at: its outcome, the number of vaults it contributed, and — for any row that is not `ok` — the error text and any storage entries the extractor skipped.
 
-The raw vault is the source of truth; `inspect` and `restore` invoke the wallet-specific parser each time. The vault ID doubles as an integrity check: it hashes the identity fields with the canonical form of the raw vault, so loading recomputes it and rejects any record whose contents no longer match, while reformatting the same JSON — whitespace, string escaping, or member order — never invalidates a bundle. The reader rejects duplicate object members and invalid UTF-8, so a tampered record cannot decode two ways. A wallet may define its own raw JSON envelope when recovery depends on facts outside the encrypted blob: an OKX record, for example, preserves the exact `KeyringController` value plus the Chrome platform, extension ID, and CPU model its device-bound password derivation needs, and the ID covers those fields too.
+The raw vault is the source of truth; `inspect` and `restore` invoke the wallet-specific parser each time. The vault ID doubles as an integrity check: it hashes the identity fields with the canonical form of the raw vault, so loading recomputes it and rejects any record whose contents no longer match, while reformatting the same JSON — whitespace, string escaping, or member order — never invalidates a bundle. The reader rejects duplicate object members and invalid UTF-8, so a tampered record cannot decode two ways. A wallet may define its own raw JSON envelope when recovery depends on facts outside the encrypted blob: an OKX record, for example, preserves the exact `KeyringController` value plus the Chrome platform, extension ID, and CPU model its device-bound password derivation needs, and the ID covers those fields too. Each raw vault keeps only what recovery reads, so without its password a bundle shows no wallet address or public key: Trust's envelope keeps each StoredKey's cipher and KDF but not its account list, and records whether a passkey is set instead of copying the extension's 280 KB store.
 
 Each wallet exposes a stable format tag, surfaced by `inspect`:
 
@@ -209,13 +211,13 @@ go vet ./...
 
 Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-derivation parameter changes what recovery must do. Where the parameter is recorded alongside the vault, HackWalletData reads it: MetaMask, OKX, Binance, and Trust are all driven by the stored value. Phantom does not record its scrypt cost parameters and Coinbase does not record its iteration count, so for those two the values are read from the distributed extension instead. `inspect` reports which case applies in each key derivation's `params` (`recorded`, `default`, or `assumed`), and never presents an assumed value as an observed one.
 
-A parameter this build does not follow rejects every password candidate exactly as a wrong password does. `restore` says so when candidates are exhausted, rather than letting the result read as a wrong-password list. Trust Wallet has already done this once, raising its vault count from 20000 to 210000 while leaving the Wallet Core StoredKey at 20000, so a single profile now carries both.
+A parameter this build does not follow rejects every password candidate exactly as a wrong password does. `restore` says so when candidates are exhausted, rather than letting the result read as a wrong-password list. Trust Wallet has done this twice: it raised its unlock-secret count from 20000 to 210000 while leaving the Wallet Core StoredKey at 20000, so a single profile carries both, and 26.47.1 began recording a trust:vault count of 900000 where earlier versions derived with a fixed 10000.
 
 ## v0.1 limitations
 
 - Google Chrome only; no Firefox or other Chromium browsers.
 - All six wallets complete the full recovery path in wallet-password mode.
-- Trust Wallet was validated on all three platforms against extension 2.91.2, and re-validated on macOS ARM64 against the 2026 extension after its key derivation changed; the other two platforms have not been re-validated against that version.
+- Trust Wallet was validated on all three platforms against extension 2.91.2, then re-validated on macOS ARM64 against 26.42.4 and on Linux AMD64 against 26.47.1 after its key derivation changed; Windows has not been re-validated since 2.91.2.
 - Coinbase Wallet was validated on all three platforms against extension 3.141.1, including all six cross-platform bundle directions.
 - A Windows Hello-enabled Trust Wallet profile is preserved in `.hwd` and identified as `webauthn-platform`, but cannot currently be recovered from its offline LevelDB copy alone (established against 2.91.2, not re-checked since).
 - A Trust Wallet profile whose wallet was deleted and re-imported leaves the vault naming a wallet list that was never written; recovery falls back to the StoredKeys that are present.

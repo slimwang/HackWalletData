@@ -51,23 +51,21 @@ func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wall
 
 // runExtraction reads one wallet's captured storage; storage gone since planning is absent, as a missing extension is.
 func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction Extraction) (Result, []bundle.Record) {
-	result := newResult(dir, extraction, 0, nil)
 	storageCopyPath, err := dirSnapshot.Path(extraction.StorageRelativePath)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		result.Outcome = OutcomeAbsent
-		return result, nil
+		return newResult(dir, extraction, OutcomeAbsent, nil), nil
 	case err != nil:
-		result.Outcome, result.Err = OutcomeError, fmt.Errorf("copy storage: %w", err)
-		return result, nil
+		return newResult(dir, extraction, OutcomeError, fmt.Errorf("copy storage: %w", err)), nil
 	}
 	vaults, skipped, err := readVaults(dir, storageCopyPath, extraction.Wallet)
 	var records []bundle.Record
 	if err == nil {
 		records, err = newRecords(dir, extraction, vaults)
 	}
+	outcome, err := extractionOutcome(len(records), skipped, err)
+	result := newResult(dir, extraction, outcome, err)
 	result.Vaults, result.Skipped = len(records), skipped
-	result.Outcome, result.Err = extractionOutcome(len(records), skipped, err)
 	return result, records
 }
 

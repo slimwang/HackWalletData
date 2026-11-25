@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -100,4 +101,24 @@ func TestRestoreStopsWhenCanceled(t *testing.T) {
 	_, err := Restore(ctx, restoreOptions(t, writeTestBundle(t, "first"), "first"))
 
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// A raw vault records its own key derivation cost, so restore refuses a crafted one before deriving anything.
+func TestRestoreRefusesAVaultWhoseKDFCostIsOutOfBounds(t *testing.T) {
+	var crafted map[string]any
+	require.NoError(t, json.Unmarshal(wallettest.KeyringVault(t, "password", wallettest.Keyrings(t, "HD Key Tree", wallettest.Mnemonic), 1000), &crafted))
+	crafted["keyMetadata"] = map[string]any{"algorithm": "PBKDF2", "params": map[string]any{"iterations": 2_000_000_000}}
+	record, err := bundle.NewRecord(bundle.Record{
+		Wallet: metamask.Name, Browser: "chrome", Profile: "Default", Format: metamask.Format, RawVault: wallettest.JSON(t, crafted),
+	})
+	require.NoError(t, err)
+	bundlePath := filepath.Join(t.TempDir(), "crafted.hwd")
+	require.NoError(t, bundle.Write(bundlePath, bundle.New("test", []bundle.Record{record}, nil)))
+
+	summary, err := Restore(t.Context(), restoreOptions(t, bundlePath, "password"))
+
+	require.EqualError(t, err, "no mnemonic was recovered")
+	require.Len(t, summary.Vaults, 1)
+	require.ErrorIs(t, summary.Vaults[0].Err, recovery.ErrCostOutOfBounds)
+	assert.ErrorContains(t, summary.Vaults[0].Err, "2000000000 PBKDF2 iterations")
 }

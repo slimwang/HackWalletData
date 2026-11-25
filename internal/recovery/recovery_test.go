@@ -14,12 +14,13 @@ import (
 
 // fakeVault unlocks with password, fails every attempt with err when set, and counts its attempts.
 type fakeVault struct {
-	password string
-	err      error
-	attempts atomic.Int32
+	password    string
+	err         error
+	description vault.Description
+	attempts    atomic.Int32
 }
 
-func (v *fakeVault) Describe() vault.Description { return vault.Description{} }
+func (v *fakeVault) Describe() vault.Description { return v.description }
 
 func (v *fakeVault) Unlock(password string) ([]string, error) {
 	v.attempts.Add(1)
@@ -81,4 +82,51 @@ func TestUnlockStopsWhenCanceled(t *testing.T) {
 	_, err := Unlock(ctx, &fakeVault{password: "a"}, []string{"a"}, 1)
 
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func layers(kdfs ...vault.KDF) vault.Description {
+	description := vault.Description{}
+	for _, kdf := range kdfs {
+		description.Layers = append(description.Layers, vault.Layer{Name: "layer", KDF: kdf})
+	}
+	return description
+}
+
+// The costliest vaults in the lab stay within bounds.
+func TestUnlockAcceptsTheCostOfEveryLabVault(t *testing.T) {
+	fake := &fakeVault{password: "correct", description: layers(
+		vault.KDF{Algorithm: vault.PBKDF2SHA256, Iterations: 661791, KeyBytes: 32},
+		vault.KDF{Algorithm: vault.PBKDF2SHA512, Iterations: 210000, KeyBytes: 512},
+		vault.KDF{Algorithm: vault.Scrypt, N: 16384, R: 8, P: 4, KeyBytes: 32},
+	)}
+
+	_, err := Unlock(t.Context(), fake, []string{"correct"}, 1)
+
+	require.NoError(t, err)
+}
+
+// A raw vault records its own cost, so a crafted one is refused before a single candidate is tried.
+func TestUnlockRefusesACostOutOfBounds(t *testing.T) {
+	for _, testCase := range []struct {
+		name string
+		kdf  vault.KDF
+	}{
+		{"too many iterations", vault.KDF{Algorithm: vault.PBKDF2SHA256, Iterations: 2_000_000_000, KeyBytes: 32}},
+		{"no iterations", vault.KDF{Algorithm: vault.PBKDF2SHA256, KeyBytes: 32}},
+		{"iterations multiplied by key blocks", vault.KDF{Algorithm: vault.PBKDF2SHA512, Iterations: 2_000_000, KeyBytes: 512}},
+		{"oversized key", vault.KDF{Algorithm: vault.PBKDF2SHA256, Iterations: 1, KeyBytes: 1 << 30}},
+		{"scrypt memory", vault.KDF{Algorithm: vault.Scrypt, N: 1 << 21, R: 8, P: 1, KeyBytes: 32}},
+		{"scrypt parallelism", vault.KDF{Algorithm: vault.Scrypt, N: 16384, R: 8, P: 1 << 20, KeyBytes: 32}},
+		{"scrypt overflow", vault.KDF{Algorithm: vault.Scrypt, N: 1 << 62, R: 1 << 62, P: 1, KeyBytes: 32}},
+		{"unknown derivation", vault.KDF{Algorithm: "argon2id", KeyBytes: 32}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			fake := &fakeVault{password: "correct", description: layers(testCase.kdf)}
+
+			_, err := Unlock(t.Context(), fake, []string{"correct"}, 1)
+
+			require.ErrorIs(t, err, ErrCostOutOfBounds)
+			assert.Zero(t, fake.attempts.Load(), "no candidate may be tried")
+		})
+	}
 }

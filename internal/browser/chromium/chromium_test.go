@@ -65,8 +65,10 @@ func TestDiscoverTakesAProfileDirAsThatProfileOfItsParent(t *testing.T) {
 
 // -p names a dir the operator chose, so a missing one is an error rather than an uninstalled browser.
 func TestDiscoverRejectsAMissingUserDataDir(t *testing.T) {
-	_, err := Discover(chrome(t), filepath.Join(t.TempDir(), "missing"))
+	missing := filepath.Join(t.TempDir(), "missing")
+	_, err := Discover(chrome(t), missing)
 	require.ErrorIs(t, err, os.ErrNotExist)
+	assert.NotContains(t, err.Error(), missing, "the bundle keeps this text, and the path would name the user")
 }
 
 func TestStorageRelativePathUsesChromeOnDiskNames(t *testing.T) {

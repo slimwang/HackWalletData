@@ -54,8 +54,8 @@ func makeTestSecretsValue(t *testing.T, password string, plaintexts map[string]s
 func makeTestEnvelope(t *testing.T, password string, plaintexts map[string]string) json.RawMessage {
 	t.Helper()
 	return wallettest.JSON(t, envelope{
-		RecordKeyBase64:   base64.StdEncoding.EncodeToString(secretsKey),
-		RecordValueBase64: base64.StdEncoding.EncodeToString(makeTestSecretsValue(t, password, plaintexts)),
+		EntryKeyBase64:   base64.StdEncoding.EncodeToString(secretsKey),
+		EntryValueBase64: base64.StdEncoding.EncodeToString(makeTestSecretsValue(t, password, plaintexts)),
 	})
 }
 
@@ -121,7 +121,7 @@ func TestUnlockNeedsAMnemonicAccount(t *testing.T) {
 func TestParseRejectsAnUnrelatedIndexedDBEntry(t *testing.T) {
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "pw", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic}), &stored))
-	stored.RecordKeyBase64 = base64.StdEncoding.EncodeToString(indexeddb.ArrayKey(indexeddb.StringKey("another-id")))
+	stored.EntryKeyBase64 = base64.StdEncoding.EncodeToString(indexeddb.ArrayKey(indexeddb.StringKey("another-id")))
 
 	_, err := parse(wallettest.JSON(t, stored))
 
@@ -139,8 +139,8 @@ func TestExtractKeepsTheSecretsEntryAsStored(t *testing.T) {
 	require.Len(t, vaults, 1)
 	var stored envelope
 	require.NoError(t, json.Unmarshal(vaults[0], &stored))
-	assert.Equal(t, base64.StdEncoding.EncodeToString(secretsKey), stored.RecordKeyBase64)
-	assert.Equal(t, base64.StdEncoding.EncodeToString(value), stored.RecordValueBase64)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(secretsKey), stored.EntryKeyBase64)
+	assert.Equal(t, base64.StdEncoding.EncodeToString(value), stored.EntryValueBase64)
 }
 
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.

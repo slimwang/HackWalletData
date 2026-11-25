@@ -18,16 +18,18 @@ const (
 	// Trust Wallet 2.91.2 omitted the iteration count and derived the unlock secret with 20000. Later versions
 	// record their own count, which has since risen to 210000, so the stored value wins whenever it is present.
 	defaultPasswordIterations = 20000
-	maxPasswordIterations     = 10_000_000
 	passwordKeyBytes          = 512
-	// vaultIterations derives the trust:vault key from the unlock secret; Trust Wallet does not record it.
+	// vaultIterations is the trust:vault PBKDF2 cost the extension used before it recorded one in keyMetadata;
+	// a vault that records its own count is driven by that instead.
 	vaultIterations = 10000
 )
 
-// envelope is the raw vault this build records: every Trust Wallet entry recovery reads, as stored. Its JSON name is
-// part of the .hwd format, so it keeps the word records.
+// envelope is the raw vault this build records: every Trust Wallet entry recovery reads, as stored, and whether the
+// persisted store names a passkey. The store itself stays out: it is hundreds of kilobytes of application state that
+// can carry machine identifiers, and recovery needs only that one fact from it.
 type envelope struct {
-	Records map[string]json.RawMessage `json:"records"`
+	Entries       map[string]json.RawMessage `json:"entries"`
+	PasskeyActive *bool                      `json:"passkey_active,omitempty"` // absent when the store is missing or unreadable
 }
 
 type passwordKDFJSON struct {
@@ -41,6 +43,7 @@ type parsedVault struct {
 	passwordIterations int
 	passwordParams     vault.ParamSource // where passwordIterations came from
 	cipher             passworder.Vault  // trust:vault, sealed under the unlock secret
+	vaultParams        vault.ParamSource // where the trust:vault iteration count came from
 	walletLists        map[string][]string
 	storedKeys         map[string]storedKey
 }
@@ -61,12 +64,12 @@ func parse(raw []byte) (parsedVault, error) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return parsedVault{}, fmt.Errorf("parse vault envelope: %w", err)
 	}
-	if len(stored.Records) == 0 {
+	if len(stored.Entries) == 0 {
 		return parsedVault{}, errors.New("vault envelope holds no entries")
 	}
-	entries := stored.Records
+	entries := stored.Entries
 
-	authentication, err := parseAuthentication(entries)
+	authentication, err := parseAuthentication(entries, stored.PasskeyActive)
 	if err != nil {
 		return parsedVault{}, err
 	}
@@ -74,7 +77,7 @@ func parse(raw []byte) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, err
 	}
-	cipher, err := parseBrowserVault(entries)
+	cipher, vaultParams, err := parseBrowserVault(entries)
 	if err != nil {
 		return parsedVault{}, err
 	}
@@ -92,6 +95,7 @@ func parse(raw []byte) (parsedVault, error) {
 		passwordIterations: iterations,
 		passwordParams:     params,
 		cipher:             cipher,
+		vaultParams:        vaultParams,
 		walletLists:        walletLists,
 		storedKeys:         storedKeys,
 	}, nil
@@ -99,46 +103,22 @@ func parse(raw []byte) (parsedVault, error) {
 
 // parseAuthentication tells a password wallet from one unlocked by a platform passkey, whose bridge records
 // must then be complete. The store's passkeyId is authoritative when present; otherwise the bridge decides.
-func parseAuthentication(entries map[string]json.RawMessage) (vault.AuthenticationMethod, error) {
+func parseAuthentication(entries map[string]json.RawMessage, passkeyActive *bool) (vault.AuthenticationMethod, error) {
 	_, hasPasskeyVault := entries[passkeyVaultKey]
 	_, hasPasskeyKDF := entries[passkeyKDFKey]
 	if hasPasskeyVault != hasPasskeyKDF {
 		return "", errors.New("vault holds an incomplete passkey bridge")
 	}
-	active, known := passkeyActive(entries[storeKey])
+	known := passkeyActive != nil
+	active := known && *passkeyActive
 	switch {
-	case known && active && !hasPasskeyVault:
+	case active && !hasPasskeyVault:
 		return "", errors.New("vault is missing the active passkey bridge")
-	case known && active, !known && hasPasskeyVault:
+	case active, !known && hasPasskeyVault:
 		return vault.AuthenticationWebAuthnPlatform, nil
 	default:
 		return vault.AuthenticationPassword, nil
 	}
-}
-
-// passkeyActive reads settings.passkeyId from the persisted store, the third element of ["persist", n, state].
-func passkeyActive(raw json.RawMessage) (active, known bool) {
-	if len(raw) == 0 {
-		return false, false
-	}
-	decoded, err := storedjson.Unquote(raw)
-	if err != nil {
-		return false, false
-	}
-	var persisted []json.RawMessage
-	if err := json.Unmarshal(decoded, &persisted); err != nil || len(persisted) < 3 {
-		return false, false
-	}
-	var state struct {
-		Settings struct {
-			PasskeyID json.RawMessage `json:"passkeyId"`
-		} `json:"settings"`
-	}
-	if err := json.Unmarshal(persisted[2], &state); err != nil {
-		return false, false
-	}
-	value := strings.TrimSpace(string(state.Settings.PasskeyID))
-	return value != "" && value != "null" && value != `""`, true
 }
 
 // parsePasswordKDF reads the unlock secret's salt and iteration count, and whether the entry carried the count.
@@ -159,24 +139,28 @@ func parsePasswordKDF(entries map[string]json.RawMessage) ([]byte, int, vault.Pa
 	if iterations == 0 {
 		iterations, params = defaultPasswordIterations, vault.ParamsDefault
 	}
-	if iterations < 0 || iterations > maxPasswordIterations {
-		return nil, 0, "", fmt.Errorf("password iteration count %d is out of range", iterations)
+	if iterations < 0 {
+		return nil, 0, "", fmt.Errorf("password iteration count %d is negative", iterations)
 	}
 	return salt, iterations, params, nil
 }
 
-func parseBrowserVault(entries map[string]json.RawMessage) (passworder.Vault, error) {
+func parseBrowserVault(entries map[string]json.RawMessage) (passworder.Vault, vault.ParamSource, error) {
 	raw, err := requiredEntry(entries, vaultKey)
 	if err != nil {
-		return passworder.Vault{}, err
+		return passworder.Vault{}, "", err
 	}
 	cipher, err := passworder.Parse(raw)
 	if err != nil {
-		return passworder.Vault{}, fmt.Errorf("%s: %w", vaultKey, err)
+		return passworder.Vault{}, "", fmt.Errorf("%s: %w", vaultKey, err)
 	}
-	// Trust Wallet derives this key with fixed parameters, whatever the entry carries.
-	cipher.Hash, cipher.Iterations = "", vaultIterations
-	return cipher, nil
+	// Newer Trust Wallet records the trust:vault PBKDF2 cost in keyMetadata; drive the key with the recorded
+	// count, and fall back to the one the extension used before it recorded any.
+	if cipher.Iterations != 0 {
+		return cipher, vault.ParamsRecorded, nil
+	}
+	cipher.Iterations = vaultIterations
+	return cipher, vault.ParamsAssumed, nil
 }
 
 // parseWalletLists returns each list's StoredKey IDs by list key; a bundle holds at least one list.
@@ -271,7 +255,7 @@ func (v parsedVault) Describe() vault.Description {
 				SaltBytes: len(v.passwordSalt), KeyBytes: passwordKeyBytes, Params: v.passwordParams,
 			},
 		},
-		v.cipher.Layer("vault", vault.ParamsAssumed),
+		v.cipher.Layer("vault", v.vaultParams),
 	}
 	details := walletDetails{WalletLists: len(v.walletLists)}
 	for _, id := range slices.Sorted(maps.Keys(v.storedKeys)) {

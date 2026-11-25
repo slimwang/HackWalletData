@@ -1,6 +1,10 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/slimwang/hackwalletdata/internal/browser"
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 )
@@ -43,9 +47,39 @@ type Result struct {
 
 func newResult(dir browser.UserDataDir, extraction Extraction, outcome Outcome, err error) Result {
 	return Result{
-		Browser: dir.Browser.Name, Profile: extraction.Profile.Name, Wallet: extraction.Wallet.Name, Outcome: outcome, Err: err,
+		Browser: dir.Browser.Name, Profile: extraction.Profile.Name, Wallet: extraction.Wallet.Name, Outcome: outcome,
+		Err: relativeError(err, dir.Path),
 	}
 }
+
+// relativeError names the files in err relative to the user data dir, or to the temporary directory its copies are
+// in: the bundle keeps this text, and an absolute path would carry the collecting machine's user name. errors.Is and
+// errors.As still see err.
+func relativeError(err error, userDataDirPath string) error {
+	if err == nil {
+		return nil
+	}
+	text := err.Error()
+	// The user data dir goes first: a test keeps one inside the temporary directory.
+	for _, absolutePath := range []string{userDataDirPath, os.TempDir()} {
+		if absolutePath != "" {
+			text = strings.ReplaceAll(text, filepath.Clean(absolutePath)+string(filepath.Separator), "")
+		}
+	}
+	if text == err.Error() {
+		return err
+	}
+	return &relativePathError{err: err, text: text}
+}
+
+type relativePathError struct {
+	err  error
+	text string
+}
+
+func (e *relativePathError) Error() string { return e.text }
+
+func (e *relativePathError) Unwrap() error { return e.err }
 
 // DirFailure is a browser whose user data dir could not be read at all.
 type DirFailure struct {

@@ -35,8 +35,8 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 			continue
 		}
 		raw, err := json.Marshal(envelope{
-			RecordKeyBase64:   base64.StdEncoding.EncodeToString(iter.Key()),
-			RecordValueBase64: base64.StdEncoding.EncodeToString(iter.Value()),
+			EntryKeyBase64:   base64.StdEncoding.EncodeToString(iter.Key()),
+			EntryValueBase64: base64.StdEncoding.EncodeToString(iter.Value()),
 		})
 		if err != nil {
 			return nil, nil, err

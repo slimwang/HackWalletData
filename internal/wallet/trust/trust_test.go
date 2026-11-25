@@ -108,11 +108,11 @@ func TestPasswordIterationsFollowTheStoredCount(t *testing.T) {
 	require.ErrorIs(t, err, vault.ErrCandidateRejected)
 }
 
-func TestParseRejectsOutOfRangePasswordIterations(t *testing.T) {
-	for _, iterations := range []int{-1, maxPasswordIterations + 1} {
-		_, err := parse(buildTestEnvelope(t, "trust-password", iterations, 0, wallettest.Mnemonic))
-		assert.Errorf(t, err, "iterations=%d was accepted", iterations)
-	}
+// recovery bounds how many iterations a candidate may cost; parse rejects only a count no wallet could write.
+func TestParseRejectsANegativePasswordIterationCount(t *testing.T) {
+	_, err := parse(buildTestEnvelope(t, "trust-password", -1, 0, wallettest.Mnemonic))
+
+	require.ErrorContains(t, err, "negative")
 }
 
 // Trust Wallet raised the vault's PBKDF2 count but Wallet Core still encrypts StoredKeys under the
@@ -129,6 +129,28 @@ func TestStoredKeyFallsBackToTheLegacyIterationSecret(t *testing.T) {
 	require.ErrorIs(t, err, vault.ErrCandidateRejected, "the fallback must not turn a wrong password into a match")
 }
 
+// Trust Wallet 26.47.1 records the trust:vault PBKDF2 count, 900000, where earlier versions derived with a fixed
+// 10000. The recorded count must drive the key; the test records a cheaper one to stay fast.
+func TestVaultKeyFollowsTheRecordedIterationCount(t *testing.T) {
+	const recorded = 2000
+	var stored envelope
+	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "trust-password"), &stored))
+	unlockSecret := testUnlockSecret(t, "trust-password", testPasswordSalt, defaultPasswordIterations)
+	plaintext := wallettest.JSON(t, vaultState{VaultID: "vault-one", WalletIDsKey: walletListPrefix + "vault-one"})
+	stored.Entries[vaultKey] = wallettest.JSON(t, string(wallettest.KeyringVault(t, unlockSecret, plaintext, recorded)))
+	parsed := parseTestVault(t, wallettest.JSON(t, stored))
+
+	got, err := parsed.Unlock("trust-password")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	vaultKDF := parsed.Describe().Layers[1].KDF
+	assert.Equal(t, recorded, vaultKDF.Iterations)
+	assert.Equal(t, vault.ParamsRecorded, vaultKDF.Params)
+	_, err = parsed.Unlock("wrong-password")
+	require.ErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
 func TestExtractCopiesEveryEntryRecoveryNeeds(t *testing.T) {
 	vaults, skipped, err := Extract(openTestDB(t, nil))
 
@@ -137,7 +159,7 @@ func TestExtractCopiesEveryEntryRecoveryNeeds(t *testing.T) {
 	require.Len(t, vaults, 1)
 	var stored envelope
 	require.NoError(t, json.Unmarshal(vaults[0], &stored))
-	assert.ElementsMatch(t, []string{passwordKDFKey, vaultKey, walletListPrefix + "vault-one", "wallet-one"}, keys(stored.Records))
+	assert.ElementsMatch(t, []string{passwordKDFKey, vaultKey, walletListPrefix + "vault-one", "wallet-one"}, keys(stored.Entries))
 	got, err := parseTestVault(t, vaults[0]).Unlock("password")
 	require.NoError(t, err)
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
@@ -167,9 +189,12 @@ func TestExtractPreservesThePasskeyBridgeForLaterRecovery(t *testing.T) {
 	require.Len(t, vaults, 1)
 	var stored envelope
 	require.NoError(t, json.Unmarshal(vaults[0], &stored))
-	for _, key := range []string{storeKey, passkeyVaultKey, passkeyKDFKey} {
-		assert.Containsf(t, stored.Records, key, "the vault did not preserve %s", key)
+	for _, key := range []string{passkeyVaultKey, passkeyKDFKey} {
+		assert.Containsf(t, stored.Entries, key, "the vault did not preserve %s", key)
 	}
+	assert.NotContains(t, stored.Entries, storeKey, "the store is application state that recovery does not need")
+	require.NotNil(t, stored.PasskeyActive)
+	assert.True(t, *stored.PasskeyActive)
 	parsed := parseTestVault(t, vaults[0])
 	assert.Equal(t, vault.AuthenticationWebAuthnPlatform, parsed.authentication)
 	_, err = parsed.Unlock("irrelevant")
@@ -181,7 +206,7 @@ func TestExtractPreservesThePasskeyBridgeForLaterRecovery(t *testing.T) {
 func TestParseRejectsAnActivePasskeyWithoutItsBridge(t *testing.T) {
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "password"), &stored))
-	stored.Records[storeKey] = json.RawMessage(`["persist",1,{"settings":{"passkeyId":"credential-id"}}]`)
+	stored.PasskeyActive = new(true)
 
 	_, err := parse(wallettest.JSON(t, stored))
 
@@ -205,6 +230,44 @@ func TestExtractIgnoresAStalePasskeyBridgeWhenTheStoreUsesAPassword(t *testing.T
 	require.NoError(t, err, "a stale passkey bridge must not disable password recovery")
 }
 
+// A StoredKey keeps only what recovery reads: its account list names every address the wallet derived.
+func TestExtractKeepsOnlyTheStoredKeyFieldsRecoveryReads(t *testing.T) {
+	var built envelope
+	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "password"), &built))
+	var storedKey map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(built.Entries["wallet-one"], &storedKey))
+	storedKey["activeAccounts"] = json.RawMessage(`[{"address":"0x0000000000000000000000000000000000000001","coin":60}]`)
+	storedKey["name"] = json.RawMessage(`"Main wallet"`)
+
+	vaults, _, err := Extract(openTestDB(t, map[string]json.RawMessage{"wallet-one": wallettest.JSON(t, storedKey)}))
+
+	require.NoError(t, err)
+	require.Len(t, vaults, 1)
+	var stored envelope
+	require.NoError(t, json.Unmarshal(vaults[0], &stored))
+	var kept map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(stored.Entries["wallet-one"], &kept))
+	assert.ElementsMatch(t, []string{"id", "type", "crypto"}, keys(kept))
+	got, err := parseTestVault(t, vaults[0]).Unlock("password")
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+}
+
+// The store is read only for its passkey setting, so a store that does not parse leaves that fact out instead of
+// failing the vault.
+func TestExtractLeavesAnUnreadableStoreOut(t *testing.T) {
+	vaults, _, err := Extract(openTestDB(t, map[string]json.RawMessage{storeKey: json.RawMessage(`"not a persisted store"`)}))
+
+	require.NoError(t, err)
+	require.Len(t, vaults, 1)
+	var stored envelope
+	require.NoError(t, json.Unmarshal(vaults[0], &stored))
+	assert.Nil(t, stored.PasskeyActive)
+	assert.NotContains(t, stored.Entries, storeKey)
+	_, err = parseTestVault(t, vaults[0]).Unlock("password")
+	require.NoError(t, err)
+}
+
 // Storage the extension wrote before any wallet existed reads as no vault, which archive reports as absent.
 func TestExtractReportsStorageWithoutVault(t *testing.T) {
 	_, _, err := Extract(wallettest.OpenDB(t, map[string][]byte{"unrelated": []byte("{}")}, nil))
@@ -225,8 +288,8 @@ func openTestDB(t *testing.T, extra map[string]json.RawMessage) *leveldb.DB {
 	t.Helper()
 	var stored envelope
 	require.NoError(t, json.Unmarshal(makeTestEnvelope(t, "password"), &stored))
-	entries := make(map[string][]byte, len(stored.Records)+len(extra))
-	for key, value := range stored.Records {
+	entries := make(map[string][]byte, len(stored.Entries)+len(extra))
+	for key, value := range stored.Entries {
 		entries[key] = value
 	}
 	for key, value := range extra {
@@ -234,6 +297,8 @@ func openTestDB(t *testing.T, extra map[string]json.RawMessage) *leveldb.DB {
 	}
 	return wallettest.OpenDB(t, entries, nil)
 }
+
+var testPasswordSalt = []byte("0123456789abcdef0123456789abcdef")
 
 func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
 	t.Helper()
@@ -244,16 +309,15 @@ func makeTestEnvelope(t *testing.T, password string) json.RawMessage {
 // encrypts the StoredKey under the vault's secret; any other value models Trust raising only the vault's count.
 func buildTestEnvelope(t *testing.T, password string, iterations, storedKeyIterations int, phrase string) json.RawMessage {
 	t.Helper()
-	// An out-of-range count is recorded verbatim but never derived with, since parse rejects it first.
+	// A negative count is recorded verbatim but never derived with, since parse rejects it first.
 	derivationIterations := iterations
-	if derivationIterations <= 0 || derivationIterations > maxPasswordIterations {
+	if derivationIterations <= 0 {
 		derivationIterations = defaultPasswordIterations
 	}
-	passwordSalt := []byte("0123456789abcdef0123456789abcdef")
-	unlockSecret := testUnlockSecret(t, password, passwordSalt, derivationIterations)
+	unlockSecret := testUnlockSecret(t, password, testPasswordSalt, derivationIterations)
 	storedKeySecret := unlockSecret
 	if storedKeyIterations > 0 {
-		storedKeySecret = testUnlockSecret(t, password, passwordSalt, storedKeyIterations)
+		storedKeySecret = testUnlockSecret(t, password, testPasswordSalt, storedKeyIterations)
 	}
 
 	vaultID := "vault-one"
@@ -267,9 +331,9 @@ func buildTestEnvelope(t *testing.T, password string, iterations, storedKeyItera
 		"iv":   base64.StdEncoding.EncodeToString(vaultIV),
 		"salt": base64.StdEncoding.EncodeToString(vaultSalt),
 	})
-	passwordRaw := wallettest.JSON(t, passwordKDFJSON{Salt: "0x" + hex.EncodeToString(passwordSalt), Iterations: iterations})
+	passwordRaw := wallettest.JSON(t, passwordKDFJSON{Salt: "0x" + hex.EncodeToString(testPasswordSalt), Iterations: iterations})
 
-	return wallettest.JSON(t, envelope{Records: map[string]json.RawMessage{
+	return wallettest.JSON(t, envelope{Entries: map[string]json.RawMessage{
 		passwordKDFKey:             wallettest.JSON(t, string(passwordRaw)),
 		vaultKey:                   wallettest.JSON(t, string(vaultRaw)),
 		walletListPrefix + vaultID: wallettest.JSON(t, []string{"wallet-one"}),
@@ -300,7 +364,7 @@ func makeTestStoredKey(t *testing.T, id, password, phrase string) storedKeyJSON 
 	mac.Write(derived[16:])
 	mac.Write(ciphertext)
 
-	key := storedKeyJSON{ID: id, Name: "Test", Type: "mnemonic"}
+	key := storedKeyJSON{ID: id, Type: "mnemonic"}
 	key.Crypto.Cipher = "aes-128-ctr"
 	key.Crypto.Ciphertext = hex.EncodeToString(ciphertext)
 	key.Crypto.CipherParams.IV = hex.EncodeToString(iv)
