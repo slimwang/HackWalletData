@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/slimwang/hackwalletdata/internal/passworder"
+	"github.com/slimwang/hackwalletdata/internal/storedjson"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
-	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (

@@ -15,7 +15,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/indexeddb"
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 // secretsKey is the LevelDB key of the entry holding record ["secrets-id"] in object store 12 of database 2.

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/crypto/scrypt"
 
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 func parseTestVault(t *testing.T, raw json.RawMessage) parsedVault {

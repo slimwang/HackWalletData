@@ -16,7 +16,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 // writeTestBundle holds one MetaMask vault per password, each in its own profile.

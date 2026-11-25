@@ -9,7 +9,7 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 func makeTestVault(t *testing.T, password string, iterations int) json.RawMessage {

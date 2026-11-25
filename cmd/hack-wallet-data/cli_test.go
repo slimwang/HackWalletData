@@ -15,7 +15,7 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/bundle"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 const testMnemonic = wallettest.Mnemonic

@@ -186,13 +186,13 @@ internal/browser                                         the browser table, user
 internal/snapshot                                        private copies of extension storage, taken before anything reads it
 internal/wallet                                          the wallet registry: one row per supported wallet
   binance, coinbase, metamask, okx, phantom, trust       one wallet each: its storage entries, vault format, and unlock
-  passworder, keyring, storedjson                        formats several wallets share
-  wallettest                                             synthetic storage and vaults for tests
+internal/passworder, keyring, storedjson                 formats several wallets share
 internal/vault                                           what a wallet hands the pipeline: a sealed vault and its description
 internal/bundle                                          the .hwd file and its records
 internal/recovery                                        password candidates against one sealed vault, in parallel
 internal/export                                          inspect's JSON and restore's result file
 internal/indexeddb, mnemonic, privatefile, log, golden   small helpers
+internal/wallettest                                      synthetic storage and vaults for tests
 ```
 
 Each word means one thing throughout the code:

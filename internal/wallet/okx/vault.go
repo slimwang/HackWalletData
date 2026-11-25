@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/slimwang/hackwalletdata/internal/keyring"
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
+	"github.com/slimwang/hackwalletdata/internal/passworder"
+	"github.com/slimwang/hackwalletdata/internal/storedjson"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/keyring"
-	"github.com/slimwang/hackwalletdata/internal/wallet/passworder"
-	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 // deviceContext is the machine facts OKX can fold into a vault's password, as captured when archiving.

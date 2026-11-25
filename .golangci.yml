@@ -84,6 +84,10 @@ linters:
         extension-json:
           files:
             - "**/internal/wallet/**"
+            - "**/internal/keyring/**"
+            - "**/internal/passworder/**"
+            - "**/internal/storedjson/**"
+            - "**/internal/wallettest/**"
           deny:
             - pkg: encoding/json/v2
               desc: Use encoding/json; v2's case-sensitive names and byte-slice format break on extension data.

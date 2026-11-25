@@ -13,8 +13,8 @@ import (
 	"github.com/syndtr/goleveldb/leveldb/util"
 
 	"github.com/slimwang/hackwalletdata/internal/browser"
+	"github.com/slimwang/hackwalletdata/internal/storedjson"
 	"github.com/slimwang/hackwalletdata/internal/vault"
-	"github.com/slimwang/hackwalletdata/internal/wallet/storedjson"
 )
 
 const (

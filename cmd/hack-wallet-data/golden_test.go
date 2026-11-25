@@ -17,7 +17,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet/binance"
 	"github.com/slimwang/hackwalletdata/internal/wallet/metamask"
 	"github.com/slimwang/hackwalletdata/internal/wallet/phantom"
-	"github.com/slimwang/hackwalletdata/internal/wallet/wallettest"
+	"github.com/slimwang/hackwalletdata/internal/wallettest"
 )
 
 // screen is one command line and everything it printed, as the goldens record it.
