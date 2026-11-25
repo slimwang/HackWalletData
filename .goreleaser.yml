@@ -1,0 +1,51 @@
+# Release archives for the three platforms the lab validates. `just snapshot` builds them from the current commit,
+# and the Release workflow builds and publishes them from a tag.
+version: 2
+
+project_name: hack-wallet-data
+
+# A subdirectory, so `--clean` never removes what `just build-all` wrote to dist/.
+dist: dist/release
+
+builds:
+  - id: hack-wallet-data
+    main: ./cmd/hack-wallet-data
+    binary: hack-wallet-data
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: darwin
+        goarch: amd64
+      - goos: linux
+        goarch: arm64
+      - goos: windows
+        goarch: arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.ldflagVersion={{.Version}}
+      - -X main.ldflagCommit={{.ShortCommit}}
+      - -X main.ldflagBuildDate={{.Date}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"

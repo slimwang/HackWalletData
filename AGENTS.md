@@ -11,7 +11,7 @@ Repository-specific instructions for coding agents. Use HackWalletData only for 
 
 - Use Go 1.27 and keep tool versions synchronized across `go.mod`, `justfile`, and CI.
 - Use the `just` recipes for routine work. Run `just fmt` while iterating and `just verify` before handoff or push.
-- Run `just build-all` when a change affects platform-specific or release behavior.
+- Run `just build-all` when a change affects platform-specific or release behavior, and `just snapshot` when it changes `.goreleaser.yml`.
 
 ## Safety
 

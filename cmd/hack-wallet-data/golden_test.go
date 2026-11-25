@@ -144,6 +144,7 @@ func TestArchiveInspectRestoreGolden(t *testing.T) {
 	require.Equal(t, 0, screens.run("archive", "-b", "chrome", "-p", userDataDir, "-o", bundlePath))
 	screens.file("bundle", bundlePath)
 	require.Equal(t, 0, screens.run("inspect", bundlePath))
+	require.Equal(t, 0, screens.run("inspect", bundlePath, "--json"))
 	require.Equal(t, 0, screens.run("restore", bundlePath, "--password-file", bothPasswords, "-d", fullResults))
 	screens.file("full results: mnemonic.json", filepath.Join(fullResults, "mnemonic.json"))
 	require.Equal(t, 3, screens.run("restore", bundlePath, "--password-file", metaMaskPassword, "-f", "csv", "-d", partialResults))
@@ -168,6 +169,7 @@ func TestInspectPartialGolden(t *testing.T) {
 	screens := recorder{t: t, paths: map[string]string{bundlePath: "<bundle>"}}
 
 	require.Equal(t, 3, screens.run("inspect", bundlePath))
+	require.Equal(t, 3, screens.run("inspect", bundlePath, "--json"))
 
 	golden.Assert(t, "inspect-partial.golden", screens.screens.String())
 }

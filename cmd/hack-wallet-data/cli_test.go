@@ -62,7 +62,7 @@ func TestInspectAndRestore(t *testing.T) {
 
 	code, stdout, stderr := runCLI(t, "inspect", path)
 	require.Equalf(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, `"iterations": 12000`)
+	assert.Contains(t, stdout, "12000 iterations", "the table shows each key derivation's cost")
 
 	dir := filepath.Join(t.TempDir(), "out")
 	code, _, stderr = runCLI(t, "restore", path, "--password", "correct password", "-d", dir)

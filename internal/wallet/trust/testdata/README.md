@@ -5,8 +5,8 @@ appears on a real machine can be reproduced in CI.
 
 Everything here is deliberately public, zero-value material:
 
-- the mnemonic is the project's demo phrase, recorded in `notes.md`, and its
-  wallets have never been funded;
+- the mnemonic is the project's public demo phrase, and its wallets have never
+  been funded;
 - the passwords are the project's demo passwords;
 - no file carries a real user's wallet, key, or credential.
 

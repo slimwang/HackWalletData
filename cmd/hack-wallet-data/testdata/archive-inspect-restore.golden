@@ -101,6 +101,14 @@ chrome   Default  phantom   absent  0       no vault in extension storage: no .p
 }
 
 $ hack-wallet-data inspect <bundle>
+Bundle schema 1, written by hack-wallet-data dev: 2 vault(s)
+
+Vault                   Wallet    Profile         Auth      KDF            Cost              Source    Layer
+vault-7504f5632852196a  binance   chrome/Default  password  pbkdf2-sha256  10000 iterations  recorded  vault
+vault-16e053f2d2f26bc1  metamask  chrome/Default  password  pbkdf2-sha256  10000 iterations  recorded  vault
+[exit 0]
+
+$ hack-wallet-data inspect <bundle> --json
 {
   "schema_version": 1,
   "tool_version": "<tool_version>",

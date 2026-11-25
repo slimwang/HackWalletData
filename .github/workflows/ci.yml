@@ -49,6 +49,16 @@ jobs:
       - name: Test with race detector
         run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
 
+  release-config:
+    name: Release config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.19.0
+          args: check
+
   build:
     name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest

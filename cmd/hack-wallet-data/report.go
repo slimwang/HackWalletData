@@ -8,6 +8,7 @@ import (
 
 	"github.com/slimwang/hackwalletdata/internal/app"
 	"github.com/slimwang/hackwalletdata/internal/bundle"
+	"github.com/slimwang/hackwalletdata/internal/export"
 	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 	"github.com/slimwang/hackwalletdata/internal/vault"
@@ -25,6 +26,42 @@ func printSummary(stderr io.Writer, rows []bundle.SummaryRow) {
 	if err := table.Flush(); err != nil {
 		log.Warnf("print summary: %v", err)
 	}
+}
+
+// printInspection prints the report as JSON, or as a table with one row per key derivation, so that vaults of
+// unrelated formats compare side by side. In the table, a vault that did not parse is a warning instead of a row.
+func printInspection(stdout io.Writer, report app.InspectReport, asJSON bool) error {
+	if asJSON {
+		return export.WriteJSON(stdout, report)
+	}
+	fmt.Fprintf(stdout, "Bundle schema %d, written by hack-wallet-data %s: %d vault(s)\n\n",
+		report.SchemaVersion, report.ToolVersion, len(report.Vaults))
+	table := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "Vault\tWallet\tProfile\tAuth\tKDF\tCost\tSource\tLayer")
+	for _, inspected := range report.Vaults {
+		if inspected.Description == nil {
+			log.Warnf("%s/%s could not be parsed: %s", inspected.Wallet, inspected.ID, inspected.Error)
+			continue
+		}
+		identity := fmt.Sprintf("%s\t%s\t%s/%s\t%s",
+			inspected.ID, inspected.Wallet, inspected.Browser, inspected.Profile, inspected.Authentication)
+		if len(inspected.Layers) == 0 {
+			fmt.Fprintf(table, "%s\t-\t-\t-\t-\n", identity)
+		}
+		for _, layer := range inspected.Layers {
+			fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", identity, layer.KDF.Algorithm, kdfCost(layer.KDF), layer.KDF.Params, layer.Name)
+			identity = "\t\t\t"
+		}
+	}
+	return table.Flush()
+}
+
+// kdfCost reads as the parameters a wallet records: an iteration count for PBKDF2; N, r, and p for scrypt.
+func kdfCost(kdf vault.KDF) string {
+	if kdf.Algorithm == vault.Scrypt {
+		return fmt.Sprintf("N=%d r=%d p=%d", kdf.N, kdf.R, kdf.P)
+	}
+	return fmt.Sprintf("%d iterations", kdf.Iterations)
 }
 
 func orDash(value string) string {

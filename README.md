@@ -26,7 +26,7 @@ just build
 go build -o hack-wallet-data ./cmd/hack-wallet-data
 ```
 
-A plain build reports its VCS revision as the version, or `dev` when none is available; release metadata is injected with `-ldflags`. Cross-platform release binaries build into `dist/` with `just build-all`.
+A plain build reports its VCS revision as the version, or `dev` when none is available; release metadata is injected with `-ldflags`. Cross-platform binaries build into `dist/` with `just build-all`. `just snapshot` builds the release archives (`tar.gz`, `zip` for Windows) and `checksums.txt` into `dist/release/` with GoReleaser, as the manually run Release workflow does before it publishes a tag.
 
 ## Usage
 
@@ -66,9 +66,27 @@ Every `error` and `partial` row makes the exit status `3`; `absent` never does. 
 
 ```console
 hack-wallet-data inspect wallet-data.hwd
+hack-wallet-data inspect wallet-data.hwd --json
 ```
 
-Prints the bundle as JSON, every vault described in the same terms whatever its wallet: its authentication method, then its encryption layers in unlock order, each a key derivation (algorithm, cost, salt and key size) and the cipher the derived key opens. Wallet-specific facts, such as OKX's device binding or the Trust Wallet StoredKeys, follow under `details`. No password is required and no recovery is attempted.
+Prints one row per key derivation, so vaults of unrelated wallets compare side by side: the algorithm, its cost, and whether that cost was `recorded` in the vault, a `default` the wallet used before recording one, or `assumed` from the extension's code. No password is required and no recovery is attempted.
+
+```text
+Bundle schema 1, written by hack-wallet-data v0.1.0: 6 vault(s)
+
+Vault                   Wallet    Profile         Auth      KDF            Cost               Source    Layer
+vault-32b70ccbf6c0229c  binance   chrome/Default  password  pbkdf2-sha256  600000 iterations  recorded  vault
+vault-fb962b2c869d66c9  coinbase  chrome/Default  password  pbkdf2-sha256  300000 iterations  assumed   secret
+vault-daeaa7efdd4e9d17  metamask  chrome/Default  password  pbkdf2-sha256  600000 iterations  recorded  vault
+vault-b7fb5de545f3a855  okx       chrome/Default  password  pbkdf2-sha256  661791 iterations  recorded  vault
+vault-2f6b4d05f601a15c  phantom   chrome/Default  password  scrypt         N=4096 r=8 p=1     assumed   master_key
+                                                            scrypt         N=4096 r=8 p=1     assumed   seed
+vault-4afeff2da8f1feb3  trust     chrome/Default  password  pbkdf2-sha512  210000 iterations  recorded  unlock_secret
+                                                            pbkdf2-sha256  10000 iterations   assumed   vault
+                                                            scrypt         N=16384 r=8 p=4    recorded  stored_key:1ba7b401-3a48-47ea-b3e2-73e79b3ebbc7
+```
+
+`--json` prints the whole report, every vault described in the same terms whatever its wallet: its authentication method, then its encryption layers in unlock order, each a key derivation (algorithm, cost, salt and key size) and the cipher the derived key opens. Wallet-specific facts, such as OKX's device binding or the Trust Wallet StoredKeys, follow under `details`, and the archive summary the bundle keeps follows the vaults.
 
 ```json
 {
@@ -138,7 +156,7 @@ Beside the records, `summary` keeps one row per browser, profile, and wallet tha
 
 The raw vault is the source of truth; `inspect` and `restore` invoke the wallet-specific parser each time. The vault ID doubles as an integrity check: it hashes the identity fields with the canonical form of the raw vault, so loading recomputes it and rejects any record whose contents no longer match, while reformatting the same JSON — whitespace, string escaping, or member order — never invalidates a bundle. The reader rejects duplicate object members and invalid UTF-8, so a tampered record cannot decode two ways. A wallet may define its own raw JSON envelope when recovery depends on facts outside the encrypted blob: an OKX record, for example, preserves the exact `KeyringController` value plus the Chrome platform, extension ID, and CPU model its device-bound password derivation needs, and the ID covers those fields too. Each raw vault keeps only what recovery reads, so without its password a bundle shows no wallet address or public key: Trust's envelope keeps each StoredKey's cipher and KDF but not its account list, and records whether a passkey is set instead of copying the extension's 280 KB store.
 
-Each wallet exposes a stable format tag, surfaced by `inspect`:
+Each wallet exposes a stable format tag, surfaced by `inspect --json`:
 
 | Wallet   | Format                                 |
 | -------- | -------------------------------------- |

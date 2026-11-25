@@ -9,7 +9,7 @@ This playbook covers the cross-platform build, vault collection, inspection, and
 - Go 1.27 or newer, matching `go.mod`
 - [`just`](https://github.com/casey/just)
 - A macOS ARM64 demo environment
-- A password dictionary named `passwordsDict.txt`, with one candidate password per line
+- A password dictionary with one candidate password per line, kept outside the repository so no demo password is ever committed; the commands below read its path from `PASSWORDS`, for example `export PASSWORDS=~/hwd-lab/passwordsDict.txt`
 
 Run all commands below from the project root.
 
@@ -64,12 +64,12 @@ chrome   Default  trust     ok      1
 ./hack-wallet-data-darwin-arm64 inspect wallet-data.hwd
 ```
 
-`inspect` needs no password. It prints every vault as JSON: its wallet and format, then its encryption layers, each a key derivation with its cost and whether that cost was `recorded`, a `default`, or `assumed`, and the cipher the derived key opens.
+`inspect` needs no password. It prints one row per key derivation: each vault's wallet and authentication, then the algorithm, its cost, and whether that cost was `recorded`, a `default`, or `assumed`. Add `--json` for the full report, including each layer's cipher.
 
 ## 5. Recover with a password dictionary
 
 ```console
-./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file ../passwordsDict.txt
+./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file "$PASSWORDS"
 ```
 
 The bundle is the one positional argument. Expected output:
@@ -125,7 +125,7 @@ These passwords and the mnemonic phrase are demo fixtures only. Do not use them 
 - [ ] `dist/` contains binaries for all three target platforms
 - [ ] `archive` prints six `ok` rows and creates `dist/wallet-data.hwd`
 - [ ] `inspect` describes six vaults
-- [ ] `passwordsDict.txt` contains one candidate password per line
+- [ ] `PASSWORDS` names a dictionary outside the repository, with one candidate password per line
 - [ ] `restore` writes `results/mnemonic.json` with all six expected wallets
 - [ ] Sensitive output is excluded from recordings, logs, and version control
 
@@ -136,7 +136,7 @@ These passwords and the mnemonic phrase are demo fixtures only. Do not use them 
 The bundle is missing from the command. Pass it as the positional argument:
 
 ```console
-./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file ../passwordsDict.txt
+./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file "$PASSWORDS"
 ```
 
 ### `output file already exists`
@@ -145,10 +145,10 @@ The bundle is missing from the command. Pass it as the positional argument:
 
 ### The password dictionary cannot be found
 
-This workflow runs the binary from `dist/`, so a dictionary stored in the project root is addressed as `../passwordsDict.txt`. Confirm that it exists:
+`PASSWORDS` must name the dictionary, which lives outside the repository. Confirm that it exists:
 
 ```console
-test -f ../passwordsDict.txt && echo "password file found"
+test -f "$PASSWORDS" && echo "password file found"
 ```
 
 ### Not all wallets are collected

@@ -61,9 +61,14 @@ build-all:
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-windows-amd64.exe {{pkg}}
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-linux-amd64 {{pkg}}
 
+# Build release archives and checksums into dist/release/ from the current commit, as the Release workflow does.
+snapshot:
+    goreleaser release --snapshot --clean
+
 # Install pinned developer tooling.
 install-tools:
     go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+    go install github.com/goreleaser/goreleaser/v2@v2.19.0
 
 # Remove generated binaries, bundles, and coverage output.
 clean:

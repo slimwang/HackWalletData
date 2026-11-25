@@ -52,9 +52,11 @@ Usage:
 
 Examples:
   hack-wallet-data inspect wallet-data.hwd
+  hack-wallet-data inspect wallet-data.hwd --json
 
 Flags:
   -h, --help   help for inspect
+      --json   print the whole report as JSON instead of a table
 
 Global Flags:
   -v, --verbose   enable debug logging

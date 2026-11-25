@@ -4,19 +4,19 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/slimwang/hackwalletdata/internal/app"
-	"github.com/slimwang/hackwalletdata/internal/export"
 )
 
 func newInspectCommand() *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	command := &cobra.Command{
 		Use:     "inspect <bundle.hwd>",
 		Short:   "Validate a bundle and describe every vault without a password",
-		Example: "  hack-wallet-data inspect wallet-data.hwd",
+		Example: "  hack-wallet-data inspect wallet-data.hwd\n  hack-wallet-data inspect wallet-data.hwd --json",
 		Args:    exactOneArg("<bundle.hwd>"),
 		RunE: func(command *cobra.Command, args []string) error {
 			report, err := app.Inspect(args[0])
 			if len(report.Vaults) > 0 {
-				if printErr := export.WriteJSON(command.OutOrStdout(), report); printErr != nil {
+				if printErr := printInspection(command.OutOrStdout(), report, asJSON); printErr != nil {
 					return printErr
 				}
 			}
@@ -29,4 +29,6 @@ func newInspectCommand() *cobra.Command {
 			return nil
 		},
 	}
+	command.Flags().BoolVar(&asJSON, "json", false, "print the whole report as JSON instead of a table")
+	return command
 }

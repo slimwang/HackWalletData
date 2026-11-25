@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Run mode
+        type: choice
+        options:
+          - snapshot
+          - release
+        default: snapshot
+      tag:
+        description: Release tag, required in release mode (for example v0.1.0)
+        required: false
+        type: string
+      draft:
+        description: Publish as a draft (release mode only)
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate inputs
+        if: inputs.mode == 'release' && inputs.tag == ''
+        run: |
+          echo "::error::tag is required when mode=release"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Create and push tag
+        if: inputs.mode == 'release'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if git ls-remote --tags --exit-code origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag '$TAG' already exists on origin"
+            exit 1
+          fi
+          git tag -- "$TAG"
+          git push origin -- "$TAG"
+
+      - name: Run GoReleaser (snapshot)
+        if: inputs.mode == 'snapshot'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.19.0
+          args: release --snapshot --clean
+
+      - name: Run GoReleaser (release)
+        if: inputs.mode == 'release'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.19.0
+          args: release --clean ${{ inputs.draft && '--draft' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload snapshot artifacts
+        if: inputs.mode == 'snapshot'
+        uses: actions/upload-artifact@v7
+        with:
+          name: snapshot
+          path: dist/release/
+          retention-days: 7
