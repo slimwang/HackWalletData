@@ -78,7 +78,7 @@ The bundle is the one positional argument. Expected output:
 [INF] wrote 6 recovered mnemonic(s) to results
 ```
 
-The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` chooses another directory and `-f csv` writes `mnemonic.csv` instead. The matched password is never written. With the supplied test fixtures, the file holds one row per wallet:
+The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` chooses another directory and `-f csv` writes `mnemonic.csv` instead. An existing result file is refused before any password is tried, and the matched password is never written. The file holds one row per recovered vault:
 
 ```json
 [
@@ -87,7 +87,7 @@ The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` c
     "wallet": "binance",
     "browser": "chrome",
     "profile": "Default",
-    "mnemonic": "lizard cigar ski okay survey fame ticket camera raven answer tragic legend"
+    "mnemonic": "<the demo mnemonic>"
   }
 ]
 ```
@@ -96,26 +96,11 @@ The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` c
 
 ## 6. Expected recovery results
 
-With the supplied test fixtures, recovery should return six wallets:
+With the demo profile, recovery returns six wallets, all from Chrome's `Default` profile: Binance, Coinbase, MetaMask, OKX, Phantom, and Trust Wallet. All six recover the same demo mnemonic, because the one phrase was imported into every wallet, each under its own demo password.
 
-| Wallet | Browser | Profile | Test password |
-| --- | --- | --- | --- |
-| Binance | Chrome | Default | `BinanceP@ssW0rd` |
-| Coinbase | Chrome | Default | `CoinbaseP@ssW0rd` |
-| MetaMask | Chrome | Default | `metamaskP@ssW0rd` |
-| OKX | Chrome | Default | `OKXP@ssW0rd` |
-| Phantom | Chrome | Default | `PhantomLab#2026` |
-| Trust Wallet | Chrome | Default | `TrustWalletP@ssW0rd` |
+The demo mnemonic and passwords live with the lab's notes, outside the repository, as the dictionary does. They belong to zero-value test wallets; never use them with a real wallet.
 
 Phantom rejects passwords that read as "password" even in leetspeak, so its demo password breaks the pattern of the others.
-
-All six test wallets should recover the same mnemonic phrase:
-
-```text
-lizard cigar ski okay survey fame ticket camera raven answer tragic legend
-```
-
-These passwords and the mnemonic phrase are demo fixtures only. Do not use them with any real wallet.
 
 ## 7. Demo checklist
 

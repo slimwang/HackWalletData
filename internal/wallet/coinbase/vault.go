@@ -52,7 +52,8 @@ type secret struct {
 
 // parsedVault holds the secrets in account order, so recovery yields phrases in a stable order.
 type parsedVault struct {
-	secrets []secret
+	accounts int // every account in the entry, including any left out of secrets
+	secrets  []secret
 }
 
 // secretCounts is what inspect reports beside the one layer every secret shares.
@@ -81,25 +82,33 @@ func parse(raw []byte) (parsedVault, error) {
 	if err != nil {
 		return parsedVault{}, err
 	}
-	var accounts map[string]secretJSON
+	var accounts map[string]json.RawMessage
 	if err := json.Unmarshal(encoded, &accounts); err != nil {
 		return parsedVault{}, fmt.Errorf("parse secrets: %w", err)
 	}
 	if len(accounts) == 0 {
 		return parsedVault{}, errors.New("secrets entry is empty")
 	}
-	var parsed parsedVault
+	parsed := parsedVault{accounts: len(accounts)}
 	for _, accountID := range slices.Sorted(maps.Keys(accounts)) {
 		account, err := parseSecret(accountID, accounts[accountID])
-		if err != nil {
+		switch {
+		case err == nil:
+			parsed.secrets = append(parsed.secrets, account)
+		case isMnemonicAccount(accountID):
 			return parsedVault{}, err
+		default:
+			// Only mnemonic accounts are decrypted, so another one in a shape this build does not know is left out.
 		}
-		parsed.secrets = append(parsed.secrets, account)
 	}
 	return parsed, nil
 }
 
-func parseSecret(accountID string, encoded secretJSON) (secret, error) {
+func parseSecret(accountID string, raw json.RawMessage) (secret, error) {
+	var encoded secretJSON
+	if err := json.Unmarshal(raw, &encoded); err != nil {
+		return secret{}, fmt.Errorf("parse secret for %q: %w", accountID, err)
+	}
 	ciphertext := cmp.Or(encoded.Mnemonic, encoded.Secret)
 	data, err := base64.StdEncoding.DecodeString(ciphertext)
 	if err != nil || len(data) < 16 {
@@ -115,7 +124,11 @@ func parseSecret(accountID string, encoded secretJSON) (secret, error) {
 }
 
 func (s secret) holdsMnemonic() bool {
-	return strings.HasPrefix(s.accountID, mnemonicAccountPrefix)
+	return isMnemonicAccount(s.accountID)
+}
+
+func isMnemonicAccount(accountID string) bool {
+	return strings.HasPrefix(accountID, mnemonicAccountPrefix)
 }
 
 func (s secret) open(password string) ([]byte, error) {
@@ -141,7 +154,7 @@ func (s secret) open(password string) ([]byte, error) {
 
 // Describe reports one layer for every secret, as parse holds them all to the same salt and nonce sizes.
 func (v parsedVault) Describe() vault.Description {
-	counts := secretCounts{EncryptedSecrets: len(v.secrets)}
+	counts := secretCounts{EncryptedSecrets: v.accounts}
 	for _, account := range v.secrets {
 		if account.holdsMnemonic() {
 			counts.MnemonicSecrets++

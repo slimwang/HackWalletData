@@ -83,10 +83,8 @@ func checkBundlePath(path string) error {
 	if path == "" {
 		return Usagef("-o needs a bundle path")
 	}
-	if _, err := os.Lstat(path); err == nil {
-		return fmt.Errorf("output file already exists: %s", path)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("output %s: %w", path, err)
+	if err := checkAbsent(path); err != nil {
+		return err
 	}
 	parent := filepath.Dir(path)
 	info, err := os.Stat(parent)
@@ -97,4 +95,17 @@ func checkBundlePath(path string) error {
 		return fmt.Errorf("output dir %s: not a directory", parent)
 	}
 	return nil
+}
+
+// checkAbsent refuses an output path that already exists, before the run that would end by writing it.
+func checkAbsent(path string) error {
+	_, err := os.Lstat(path)
+	switch {
+	case err == nil:
+		return fmt.Errorf("output file already exists: %s", path)
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	default:
+		return fmt.Errorf("output %s: %w", path, err)
+	}
 }

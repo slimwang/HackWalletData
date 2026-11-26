@@ -94,7 +94,12 @@ func WriteMnemonics(dir string, format Format, rows []Mnemonic) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return privatefile.Write(filepath.Join(dir, "mnemonic."+format.String()), data)
+	return privatefile.Write(MnemonicPath(dir, format), data)
+}
+
+// MnemonicPath is the file WriteMnemonics writes in dir for format.
+func MnemonicPath(dir string, format Format) string {
+	return filepath.Join(dir, "mnemonic."+format.String())
 }
 
 func encodeCSV(rows []Mnemonic) ([]byte, error) {

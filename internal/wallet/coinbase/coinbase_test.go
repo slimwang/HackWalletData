@@ -24,7 +24,12 @@ var secretsKey = append([]byte{0, 2, 12, indexeddb.ObjectStoreDataIndexID}, secr
 // makeTestSecretsValue encrypts each account's plaintext as Coinbase does and wraps them in a V8-like value.
 func makeTestSecretsValue(t *testing.T, password string, plaintexts map[string]string) []byte {
 	t.Helper()
-	accounts := make(map[string]map[string]any, len(plaintexts))
+	return wrapTestSecrets(t, makeTestAccounts(t, password, plaintexts))
+}
+
+func makeTestAccounts(t *testing.T, password string, plaintexts map[string]string) map[string]any {
+	t.Helper()
+	accounts := make(map[string]any, len(plaintexts))
 	index := 0
 	for accountID, plaintext := range plaintexts {
 		salt := make([]byte, saltBytes)
@@ -44,6 +49,12 @@ func makeTestSecretsValue(t *testing.T, password string, plaintexts map[string]s
 		}
 		index++
 	}
+	return accounts
+}
+
+// wrapTestSecrets stores accounts as Coinbase does: their JSON inside a V8-like value.
+func wrapTestSecrets(t *testing.T, accounts map[string]any) []byte {
+	t.Helper()
 	secrets := wallettest.JSON(t, accounts)
 	value := append([]byte{0xff, 0x15, 0x6f}, valuePropertyMarker...)
 	value = binary.AppendUvarint(value, uint64(len(secrets)))
@@ -53,9 +64,14 @@ func makeTestSecretsValue(t *testing.T, password string, plaintexts map[string]s
 
 func makeTestEnvelope(t *testing.T, password string, plaintexts map[string]string) json.RawMessage {
 	t.Helper()
+	return testEnvelopeOf(t, makeTestSecretsValue(t, password, plaintexts))
+}
+
+func testEnvelopeOf(t *testing.T, value []byte) json.RawMessage {
+	t.Helper()
 	return wallettest.JSON(t, envelope{
 		EntryKeyBase64:   base64.StdEncoding.EncodeToString(secretsKey),
-		EntryValueBase64: base64.StdEncoding.EncodeToString(makeTestSecretsValue(t, password, plaintexts)),
+		EntryValueBase64: base64.StdEncoding.EncodeToString(value),
 	})
 }
 
@@ -116,6 +132,24 @@ func TestUnlockNeedsAMnemonicAccount(t *testing.T) {
 
 	require.ErrorContains(t, err, "no mnemonic account")
 	require.NotErrorIs(t, err, vault.ErrCandidateRejected)
+}
+
+// Only mnemonic accounts are decrypted, so another account in a shape this build does not know, as an imported key's
+// may be, cannot block them; a malformed mnemonic account still fails the record.
+func TestParseLeavesOutAMalformedAccountThatHoldsNoMnemonic(t *testing.T) {
+	accounts := makeTestAccounts(t, "pw", map[string]string{"mnemonic/ETH/0x1234": wallettest.Mnemonic})
+	accounts["privateKey/0x9abc"] = map[string]any{"secret": "not base64", "salt": "not bytes"}
+
+	parsed := parseTestVault(t, testEnvelopeOf(t, wrapTestSecrets(t, accounts)))
+
+	got, err := parsed.Unlock("pw")
+	require.NoError(t, err)
+	assert.Equal(t, []string{wallettest.Mnemonic}, got)
+	assert.Equal(t, secretCounts{EncryptedSecrets: 2, MnemonicSecrets: 1}, parsed.Describe().Details)
+
+	accounts["mnemonic/SOL/0x5678"] = map[string]any{"mnemonic": "not base64"}
+	_, err = parse(testEnvelopeOf(t, wrapTestSecrets(t, accounts)))
+	require.ErrorContains(t, err, `"mnemonic/SOL/0x5678"`)
 }
 
 func TestParseRejectsAnUnrelatedIndexedDBEntry(t *testing.T) {

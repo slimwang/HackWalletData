@@ -1,6 +1,9 @@
 package metamask
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/slimwang/hackwalletdata/internal/keyring"
 	"github.com/slimwang/hackwalletdata/internal/mnemonic"
 	"github.com/slimwang/hackwalletdata/internal/passworder"
@@ -16,6 +19,9 @@ func parse(raw []byte) (parsedVault, error) {
 	cipher, err := passworder.Parse(raw)
 	if err != nil {
 		return parsedVault{}, err
+	}
+	if cipher.Algorithm != "" && !strings.EqualFold(cipher.Algorithm, "PBKDF2") {
+		return parsedVault{}, fmt.Errorf("unsupported KDF algorithm %q", cipher.Algorithm)
 	}
 	params := vault.ParamsRecorded
 	if cipher.Iterations <= 0 {

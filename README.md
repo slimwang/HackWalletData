@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 
-A research tool that collects encrypted browser-extension wallet vaults into one portable file, then recovers checksum-valid mnemonic phrases offline **when given the correct wallet password**. It reproduces each wallet's own unlock path — it is not a password cracker.
+A research tool that collects encrypted browser-extension wallet vaults into one portable file, then recovers checksum-valid mnemonic phrases offline **when the wallet password is among the candidates you supply** — one password or a list. It reproduces each wallet's own unlock path for those candidates only: no brute force, no GPU cracking.
 
 > [!WARNING]
 > Use this only on systems and wallet data you own or are explicitly authorized to test. A recovered mnemonic grants full control over a wallet's assets.
@@ -14,7 +14,7 @@ A research tool that collects encrypted browser-extension wallet vaults into one
 ## How it works
 
 ```text
-collect (on the target host)        inspect / restore (offline, anywhere)
+archive (on the origin host)        inspect / restore (offline, anywhere)
   chrome profiles ─▶ case.hwd  ─────▶  describe vaults, recover mnemonics
 ```
 
@@ -27,6 +27,19 @@ collect (on the target host)        inspect / restore (offline, anywhere)
 | **Browser** | Google Chrome |
 | **Wallets** | MetaMask · OKX · Phantom · Binance · Trust · Coinbase |
 | **Platforms** | macOS (arm64) · Linux (amd64) · Windows (amd64) |
+
+Each wallet was archived, inspected, and restored end to end from a real Chrome profile. Extension versions in the macOS arm64 lab on 2026-11-24:
+
+| Wallet | Extension | Key derivation, as `inspect` reports it |
+| --- | --- | --- |
+| MetaMask | 13.53.0.0 | PBKDF2-SHA256, recorded |
+| OKX | 4.21.0 | PBKDF2-SHA256, recorded; bound to the device |
+| Phantom | 26.34.0 | scrypt, assumed (two layers) |
+| Binance | 1.27.0 | PBKDF2-SHA256, recorded |
+| Trust | 26.42.4 | PBKDF2-SHA512, then PBKDF2-SHA256, then scrypt |
+| Coinbase | 3.150.0 | PBKDF2-SHA256, assumed |
+
+The Linux amd64 lab passed the same run on 2026-11-24, with Trust 26.47.1. The Windows amd64 lab was last run in 2026-07, on earlier versions. Evidence holds only for the versions it was gathered on; see [Wallet version drift](#wallet-version-drift).
 
 ## Install
 
@@ -73,7 +86,7 @@ hack-wallet-data archive -b chrome -p /path/to/user-data-dir -w metamask,trust -
 | `-w, --wallet` | Restrict to named wallets, e.g. `metamask,trust`. |
 | `-o, --output` | Bundle path (default `wallet-data.hwd`); an existing file is refused. |
 
-Chrome may stay open; its storage is copied to a private temp dir before anything reads it. `archive` ends with a per-profile summary table and exits `3` if any wallet errored.
+Chrome may stay open; its storage is copied to a private temp dir before anything reads it. `archive` ends with a per-profile summary table and exits `3` if any wallet ended in `error` or `partial`.
 
 ### `inspect` — describe a bundle without a password
 
@@ -100,7 +113,7 @@ hack-wallet-data restore case.hwd -w metamask,trust -f csv -d out
 | `-d, --dir` | Result directory (default `results`). |
 | `--workers` | Parallel attempts per vault (`0` = all CPUs). |
 
-`--password-file` and `--password` are mutually exclusive; with neither, `restore` prompts on an interactive terminal. A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt ≤1 GiB and ≤2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine.
+`--password-file` and `--password` are mutually exclusive; with neither, `restore` prompts on an interactive terminal. An existing result file is refused before any candidate is tried. A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt ≤1 GiB and ≤2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine.
 
 ## Exit codes
 
@@ -113,7 +126,7 @@ hack-wallet-data restore case.hwd -w metamask,trust -f csv -d out
 
 ## The `.hwd` bundle
 
-A bundle holds one encrypted vault record per wallet plus the collection context recovery needs — never the raw LevelDB directory, and nothing that is not required to recover. Each record keeps only its encrypted blob and the facts a wallet's own unlock path reads, so without the password a bundle reveals no address or public key.
+A bundle holds one record per encrypted vault found (one per wallet and profile, and one per seed for Phantom) plus the collection context recovery needs — never the raw LevelDB directory, and nothing that is not required to recover. Each record keeps only its encrypted blob and the facts a wallet's own unlock path reads, so without the password a bundle reveals no address or public key.
 
 Every record carries a deterministic **vault ID** hashing its identity fields with the canonical ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) form of the raw vault, so loading recomputes it and rejects any record whose contents were altered. Each wallet exposes a stable format tag, shown by `inspect --json`:
 
@@ -142,7 +155,11 @@ internal/app             one file per command, each read top to bottom
 internal/browser         the browser table, user-data dirs, and profiles (chromium base)
 internal/snapshot        private copies of extension storage, taken before anything reads it
 internal/wallet          the wallet registry: one directory per supported wallet
-internal/passworder, keyring, storedjson   encryption formats several wallets share
+internal/passworder      browser-passworder vaults (MetaMask, Binance, OKX, Trust)
+internal/keyring         mnemonics from decrypted KeyringController keyrings
+internal/storedjson      JSON an extension stored inside a JSON string
+internal/indexeddb       Chrome's IndexedDB key order and encoding (Coinbase)
+internal/mnemonic        BIP-39 checksum validation
 internal/vault           what a wallet hands the pipeline: a sealed vault and its description
 internal/bundle          the .hwd file and its records
 internal/recovery        password candidates against one sealed vault, in parallel
@@ -170,7 +187,7 @@ just build-all
 - Google Chrome only; no Firefox or other Chromium browsers.
 - All six wallets complete the full recovery path in **wallet-password** mode. A Windows Hello–bound Trust profile is preserved and identified but cannot be recovered from the offline copy alone.
 - Current logical LevelDB entries only; overwritten entries, GPU cracking, and direct LevelDB or vault-JSON input are out of scope.
-- No desktop or mobile wallets, and no imported-keyring recovery.
+- No desktop or mobile wallets. Imported private keys are not recovered, only mnemonics.
 
 An `.hwd` file still contains sensitive encrypted wallet material and may carry recovery-critical device metadata. Store and transfer it accordingly, and never commit one to source control.
 

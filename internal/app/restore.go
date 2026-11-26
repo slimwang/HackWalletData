@@ -38,7 +38,8 @@ type RestoreOptions struct {
 	Candidates []string
 }
 
-// ValidateRestore turns restore flags into options, failing before any bundle is read.
+// ValidateRestore turns restore flags into options, failing before any bundle is read; a result file that already
+// exists fails here rather than after recovery.
 func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	format, err := export.ParseFormat(flags.Format)
 	if err != nil {
@@ -48,9 +49,12 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	if err != nil {
 		return RestoreOptions{}, err
 	}
+	outputDir := cmp.Or(flags.OutputDir, DefaultOutputDir)
+	if err := checkAbsent(export.MnemonicPath(outputDir, format)); err != nil {
+		return RestoreOptions{}, err
+	}
 	return RestoreOptions{
-		BundlePath: flags.BundlePath, Wallets: wallets, Format: format, OutputDir: cmp.Or(flags.OutputDir, DefaultOutputDir),
-		Workers: flags.Workers,
+		BundlePath: flags.BundlePath, Wallets: wallets, Format: format, OutputDir: outputDir, Workers: flags.Workers,
 	}, nil
 }
 

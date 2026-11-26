@@ -56,6 +56,19 @@ func TestValidateRestore(t *testing.T) {
 	assert.Equal(t, "metamask", options.Wallets[0].Name, "wallets keep registry order")
 }
 
+// A result file restore would refuse at the end is refused before any candidate is tried.
+func TestValidateRestoreRefusesAnExistingResultFile(t *testing.T) {
+	dir := t.TempDir()
+	resultPath := filepath.Join(dir, "mnemonic.csv")
+	require.NoError(t, os.WriteFile(resultPath, nil, 0o600))
+
+	_, err := ValidateRestore(RestoreFlags{BundlePath: "case.hwd", Format: "csv", OutputDir: dir})
+	require.EqualError(t, err, "output file already exists: "+resultPath)
+
+	_, err = ValidateRestore(RestoreFlags{BundlePath: "case.hwd", Format: "json", OutputDir: dir})
+	require.NoError(t, err, "only the file the format writes is checked")
+}
+
 func TestRestoreReportsEveryVaultAndWritesWhatItRecovered(t *testing.T) {
 	options := restoreOptions(t, writeTestBundle(t, "first", "second"), "first")
 

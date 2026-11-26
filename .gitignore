@@ -16,10 +16,10 @@
 !AGENTS.md
 !CLAUDE.md
 !README.md
+!/playbook.md
 !LICENSE
 !SECURITY.md
 !CONTRIBUTING.md
-!/docs/*.md
 !/internal/wallet/*/testdata/*.json
 !/internal/wallet/*/testdata/README.md
 !**/testdata/*.golden

@@ -36,3 +36,17 @@ func TestMnemonicsRejectsAPlaintextThatIsNotKeyrings(t *testing.T) {
 	_, err := Mnemonics([]byte(`{"vaultId":"x"}`), "")
 	require.Error(t, err)
 }
+
+// An imported account's keyring keeps its private keys as an array, which must not hide the mnemonic beside it.
+func TestMnemonicsSkipsAKeyringWhoseDataIsNotAnObject(t *testing.T) {
+	plaintext, err := json.Marshal([]map[string]any{
+		{"type": "HD Key Tree", "data": map[string]any{"mnemonic": testMnemonic}},
+		{"type": "Simple Key Pair", "data": []string{"synthetic-imported-key"}},
+	})
+	require.NoError(t, err)
+
+	got, err := Mnemonics(plaintext, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{testMnemonic}, got)
+}

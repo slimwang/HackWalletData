@@ -24,6 +24,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: English only
+        run: |
+          status=0
+          git grep -nP '[\x{3000}-\x{303F}\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{F900}-\x{FAFF}\x{FF00}-\x{FFEF}]' || status=$?
+          case "$status" in
+            0) echo "::error::tracked files contain Chinese text; the repository is English-only"; exit 1 ;;
+            1) ;;
+            *) exit "$status" ;;
+          esac
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

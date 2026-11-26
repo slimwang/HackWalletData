@@ -83,6 +83,17 @@ func TestParseFallsBackToLegacyIterations(t *testing.T) {
 	assert.Equal(t, []string{wallettest.Mnemonic}, got)
 }
 
+// A key derivation MetaMask may adopt later is named, instead of being tried as PBKDF2 and read as a wrong password.
+func TestParseRejectsAnUnsupportedKDFAlgorithm(t *testing.T) {
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(makeTestVault(t, "password", wallettest.Mnemonic, 1000), &fields))
+	fields["keyMetadata"] = map[string]any{"algorithm": "argon2id", "params": map[string]any{"iterations": 1000}}
+
+	_, err := parse(wallettest.JSON(t, fields))
+
+	require.EqualError(t, err, `unsupported KDF algorithm "argon2id"`)
+}
+
 func TestExtract(t *testing.T) {
 	raw := makeTestVault(t, "password", wallettest.Mnemonic, 1000)
 	controller := wallettest.JSON(t, map[string]string{"vault": string(raw)})

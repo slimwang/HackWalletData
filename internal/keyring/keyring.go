@@ -8,13 +8,12 @@ import (
 )
 
 // Mnemonics returns the mnemonic of each decrypted keyring of keyringType, or of every keyring when it is "".
-// eth-hd-keyring serializes the mnemonic either as text or as an array of its bytes.
+// eth-hd-keyring serializes the mnemonic either as text or as an array of its bytes; a keyring whose data is not an
+// object, such as an imported account's list of keys, holds none.
 func Mnemonics(plaintext []byte, keyringType string) ([]string, error) {
 	var keyrings []struct {
-		Type string `json:"type"`
-		Data struct {
-			Mnemonic json.RawMessage `json:"mnemonic"`
-		} `json:"data"`
+		Type string          `json:"type"`
+		Data json.RawMessage `json:"data"`
 	}
 	if err := json.Unmarshal(plaintext, &keyrings); err != nil {
 		return nil, fmt.Errorf("parse decrypted keyrings: %w", err)
@@ -24,7 +23,13 @@ func Mnemonics(plaintext []byte, keyringType string) ([]string, error) {
 		if keyringType != "" && entry.Type != keyringType {
 			continue
 		}
-		if phrase, ok := decodeMnemonic(entry.Data.Mnemonic); ok {
+		var data struct {
+			Mnemonic json.RawMessage `json:"mnemonic"`
+		}
+		if json.Unmarshal(entry.Data, &data) != nil {
+			continue
+		}
+		if phrase, ok := decodeMnemonic(data.Mnemonic); ok {
 			mnemonics = append(mnemonics, phrase)
 		}
 	}

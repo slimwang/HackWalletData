@@ -29,6 +29,9 @@ type Wallet struct {
 	Storage     browser.StorageKind // the storage backend the extension keeps its vault in
 	Format      string              // the format every bundle record of this wallet carries
 
+	// BindsToDevice is set when a vault's key can include facts about the machine its extension ran on.
+	BindsToDevice bool
+
 	// Extract reads the raw vaults from a copy of the extension's storage. Entries it found but could not read
 	// come back in skipped, beside the vaults it could; storage that holds no vault is vault.ErrNotFound.
 	Extract func(db *leveldb.DB) (vaults []jsontext.Value, skipped []error, err error)
@@ -53,7 +56,7 @@ var registry = []Wallet{
 	},
 	{
 		Name: okx.Name, ExtensionID: okx.ExtensionID, Storage: okx.Storage, Format: okx.Format,
-		Extract: okx.Extract, Parse: okx.Parse,
+		Extract: okx.Extract, Parse: okx.Parse, BindsToDevice: true,
 	},
 	{
 		Name: phantom.Name, ExtensionID: phantom.ExtensionID, Storage: phantom.Storage, Format: phantom.Format,

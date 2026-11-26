@@ -47,8 +47,18 @@ cover: test-race
 tidy:
     go mod tidy
 
-# Core local gate: format check, lint, vet, and race tests.
-verify: fmt-check lint vet test-race
+# Core local gate: format check, lint, vet, race tests, and the English-only check.
+verify: fmt-check lint vet test-race english
+
+# Fail when a tracked file holds Chinese text; the repository is English-only.
+english:
+    #!/usr/bin/env sh
+    git grep -nP '[\x{3000}-\x{303F}\x{3400}-\x{4DBF}\x{4E00}-\x{9FFF}\x{F900}-\x{FAFF}\x{FF00}-\x{FFEF}]'
+    case $? in
+        0) echo "tracked files contain Chinese text" >&2; exit 1 ;;
+        1) exit 0 ;;
+        *) exit 2 ;;
+    esac
 
 # Build the CLI.
 build:

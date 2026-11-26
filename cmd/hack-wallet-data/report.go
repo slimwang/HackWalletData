@@ -12,6 +12,7 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/log"
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 	"github.com/slimwang/hackwalletdata/internal/vault"
+	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
 // printSummary shows the rows the bundle keeps as a table. It is not part of the output, so failing to print it never
@@ -100,6 +101,10 @@ func printRestoreFailures(summary app.RestoreSummary) {
 		if errors.Is(restored.Err, recovery.ErrNoCandidateMatched) {
 			log.Warnf("  no candidate decrypted it; either the password is absent from the list, "+
 				"or %s changed a key-derivation parameter this build does not follow", record.Wallet)
+			if registered, ok := wallet.Lookup(record.Wallet); ok && registered.BindsToDevice {
+				log.Warnf("  %s can bind a vault to the machine that wrote it; "+
+					"archiving the profile on another machine records the wrong device facts", record.Wallet)
+			}
 		}
 	}
 }
