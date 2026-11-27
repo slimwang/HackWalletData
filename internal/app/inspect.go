@@ -11,8 +11,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// InspectedVault is one vault in the inspect report: its record's identity, then how it is encrypted, or why it
-// could not be parsed. The embedded description's fields join the vault's own, and a nil one adds none.
 type InspectedVault struct {
 	ID      string `json:"id"`
 	Wallet  string `json:"wallet"`
@@ -23,7 +21,6 @@ type InspectedVault struct {
 	Error string `json:"error,omitempty"`
 }
 
-// InspectReport is the whole-bundle inspect output.
 type InspectReport struct {
 	SchemaVersion int                 `json:"schema_version"`
 	ToolVersion   string              `json:"tool_version"`
@@ -31,7 +28,6 @@ type InspectReport struct {
 	Summary       []bundle.SummaryRow `json:"summary,omitempty"`
 }
 
-// Unparsed counts the vaults this build could not parse.
 func (r InspectReport) Unparsed() int {
 	count := 0
 	for _, inspected := range r.Vaults {
@@ -42,8 +38,6 @@ func (r InspectReport) Unparsed() int {
 	return count
 }
 
-// Inspect validates a bundle and describes every vault without a password. Its error means the bundle could not be
-// read or no vault in it parsed; the report then still holds whatever was read.
 func Inspect(bundlePath string) (InspectReport, error) {
 	loaded, err := readBundle(bundlePath)
 	if err != nil {
@@ -84,7 +78,6 @@ func readBundle(bundlePath string) (bundle.Bundle, error) {
 	return loaded, nil
 }
 
-// parseVault finds the record's wallet in this build and parses its raw vault.
 func parseVault(record bundle.Record) (vault.Encrypted, error) {
 	recordWallet, ok := wallet.Lookup(record.Wallet)
 	if !ok {

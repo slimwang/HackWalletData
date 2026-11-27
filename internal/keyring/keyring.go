@@ -1,5 +1,3 @@
-// Package keyring reads the keyrings a decrypted MetaMask KeyringController vault holds, a format Binance Wallet
-// and OKX Wallet reuse.
 package keyring
 
 import (
@@ -7,9 +5,6 @@ import (
 	"fmt"
 )
 
-// Mnemonics returns the mnemonic of each decrypted keyring of keyringType, or of every keyring when it is "".
-// eth-hd-keyring serializes the mnemonic either as text or as an array of its bytes; a keyring whose data is not an
-// object, such as an imported account's list of keys, holds none.
 func Mnemonics(plaintext []byte, keyringType string) ([]string, error) {
 	var keyrings []struct {
 		Type string          `json:"type"`
@@ -41,7 +36,7 @@ func decodeMnemonic(raw json.RawMessage) (string, bool) {
 	if json.Unmarshal(raw, &text) == nil {
 		return text, true
 	}
-	var data []byte // a JSON array decodes element by element, rejecting any value outside 0–255
+	var data []byte
 	if json.Unmarshal(raw, &data) == nil {
 		return string(data), true
 	}

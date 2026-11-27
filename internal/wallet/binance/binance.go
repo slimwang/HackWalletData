@@ -1,4 +1,3 @@
-// Package binance reads Binance Wallet's vault, a MetaMask KeyringController vault under its own storage key.
 package binance
 
 import (
@@ -20,11 +19,9 @@ const (
 	Format      = "binance-keyring-vault-v1"
 
 	storageKey = "keyring-vault"
-	// hdKeyring is the only keyring type that holds a mnemonic; imported private keys are skipped.
-	hdKeyring = "hd"
+	hdKeyring  = "hd"
 )
 
-// Extract reads the one keyring vault Binance Wallet keeps.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	value, err := db.Get([]byte(storageKey), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
@@ -43,7 +40,6 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, nil, nil
 }
 
-// Parse decodes a raw Binance Wallet vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

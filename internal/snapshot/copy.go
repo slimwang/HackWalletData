@@ -11,8 +11,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/log"
 )
 
-// errSourceChanged reports that the browser wrote to the LevelDB directory while
-// it was being copied. It is transient by nature, so the copy is retried.
 var errSourceChanged = errors.New("source changed during copy")
 
 const (
@@ -25,8 +23,6 @@ type fileState struct {
 	ModTime time.Time
 }
 
-// copyDir copies a LevelDB directory that the browser may be writing to, retrying
-// while the source keeps changing underneath it. LOCK is never copied.
 func copyDir(source, destination string) error {
 	return retryWhileSourceChanges(func(attempt int) error {
 		if attempt > 0 {
@@ -39,8 +35,6 @@ func copyDir(source, destination string) error {
 	})
 }
 
-// retryWhileSourceChanges reruns attempt while it reports errSourceChanged.
-// Any other error is final, and so is the last attempt.
 func retryWhileSourceChanges(attempt func(int) error) error {
 	var err error
 	for i := range copyAttempts {

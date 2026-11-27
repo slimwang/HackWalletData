@@ -16,8 +16,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// runExtractions plans one user data dir right before its storage is copied, then extracts each wallet from the copy.
-// It returns what was never extracted before what was; its error means ctx stopped the run.
 func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wallet.Wallet) ([]Result, []bundle.Record, error) {
 	extractions, results := planExtractions(dir, wallets)
 	if len(extractions) == 0 {
@@ -49,7 +47,6 @@ func runExtractions(ctx context.Context, dir browser.UserDataDir, wallets []wall
 	return results, records, nil
 }
 
-// runExtraction reads one wallet's captured storage; storage gone since planning is absent, as a missing extension is.
 func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extraction plannedExtraction) (Result, []bundle.Record) {
 	storageCopyPath, err := dirSnapshot.Path(extraction.StorageRelativePath)
 	switch {
@@ -70,7 +67,6 @@ func runExtraction(dir browser.UserDataDir, dirSnapshot *snapshot.Snapshot, extr
 	return result, records
 }
 
-// readVaults opens the storage copy the way its browser base keeps it, then lets the wallet extract its raw vaults.
 func readVaults(
 	dir browser.UserDataDir, storageCopyPath string, extracting wallet.Wallet,
 ) (vaults []jsontext.Value, skipped []error, err error) {
@@ -82,7 +78,6 @@ func readVaults(
 	return extracting.Extract(db)
 }
 
-// newRecords keeps one record per distinct vault, as an extension can hold the same vault under two keys.
 func newRecords(dir browser.UserDataDir, extraction plannedExtraction, vaults []jsontext.Value) ([]bundle.Record, error) {
 	var records []bundle.Record
 	for _, raw := range vaults {
@@ -102,8 +97,6 @@ func newRecords(dir browser.UserDataDir, extraction plannedExtraction, vaults []
 	return records, nil
 }
 
-// extractionOutcome reads storage without a vault as absent, skipped entries alone as an error, and skipped entries
-// beside vaults as partial. It returns the error the result keeps.
 func extractionOutcome(vaults int, skipped []error, err error) (Outcome, error) {
 	switch {
 	case errors.Is(err, vault.ErrNotFound) && len(skipped) == 0:

@@ -1,4 +1,3 @@
-// Package metamask reads MetaMask's KeyringController vault.
 package metamask
 
 import (
@@ -20,15 +19,11 @@ const (
 	Storage     = browser.LocalExtensionSettings
 	Format      = "metamask-keyring-controller-vault-v1"
 
-	// legacyIterations is the PBKDF2 count of vaults written before MetaMask recorded key metadata.
 	legacyIterations = 10000
 )
 
-// storageKeys hold the KeyringController state: its own entry, then the aggregated state newer versions write.
 var storageKeys = []string{"KeyringController", "data"}
 
-// Extract reports an entry it cannot read only when no other one holds a vault, since newer versions keep
-// the controller in both.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	var (
 		vaults     []jsontext.Value
@@ -65,7 +60,6 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	}
 }
 
-// vaultFromValue returns the vault a storage value holds, or nil when it holds none yet.
 func vaultFromValue(key string, value []byte) (jsontext.Value, error) {
 	controller := value
 	if key == "data" {
@@ -92,7 +86,6 @@ func vaultFromValue(key string, value []byte) (jsontext.Value, error) {
 	return storedjson.Unquote(keyringController.Vault)
 }
 
-// Parse decodes a raw MetaMask vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

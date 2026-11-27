@@ -18,18 +18,15 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// Coinbase does not record its iteration count, so it comes from the distributed extension. A change on
-// Coinbase's side looks like a wrong password, so Describe reports it as assumed.
 const (
 	iterations = 300000
 
 	mnemonicAccountPrefix = "mnemonic/"
 	saltBytes             = 32
 	ivBytes               = 12
-	keyBytes              = 32 // AES-256
+	keyBytes              = 32
 )
 
-// envelope is the raw vault this build records: the IndexedDB entry exactly as stored, key and value.
 type envelope struct {
 	EntryKeyBase64   string `json:"entry_key_base64"`
 	EntryValueBase64 string `json:"entry_value_base64"`
@@ -38,11 +35,10 @@ type envelope struct {
 type secretJSON struct {
 	Mnemonic   string `json:"mnemonic"`
 	Secret     string `json:"secret,omitempty"`
-	Salt       []byte `json:"salt"`       // a JSON array of bytes
-	PasswordIV []byte `json:"passwordIv"` // likewise
+	Salt       []byte `json:"salt"`
+	PasswordIV []byte `json:"passwordIv"`
 }
 
-// secret is one account's AES-256-GCM ciphertext under a key PBKDF2 derives from the password.
 type secret struct {
 	accountID string
 	data      []byte
@@ -50,13 +46,11 @@ type secret struct {
 	iv        []byte
 }
 
-// parsedVault holds the secrets in account order, so recovery yields phrases in a stable order.
 type parsedVault struct {
-	accounts int // every account in the entry, including any left out of secrets
+	accounts int
 	secrets  []secret
 }
 
-// secretCounts is what inspect reports beside the one layer every secret shares.
 type secretCounts struct {
 	EncryptedSecrets int `json:"encrypted_secrets"`
 	MnemonicSecrets  int `json:"mnemonic_secrets"`
@@ -98,7 +92,6 @@ func parse(raw []byte) (parsedVault, error) {
 		case isMnemonicAccount(accountID):
 			return parsedVault{}, err
 		default:
-			// Only mnemonic accounts are decrypted, so another one in a shape this build does not know is left out.
 		}
 	}
 	return parsed, nil
@@ -152,7 +145,6 @@ func (s secret) open(password string) ([]byte, error) {
 	return plaintext, nil
 }
 
-// Describe reports one layer for every secret, as parse holds them all to the same salt and nonce sizes.
 func (v parsedVault) Describe() vault.Description {
 	counts := secretCounts{EncryptedSecrets: v.accounts}
 	for _, account := range v.secrets {
@@ -174,7 +166,6 @@ func (v parsedVault) Describe() vault.Description {
 	}
 }
 
-// Unlock decrypts every mnemonic account; the password is wrong only if it opens none of them.
 func (v parsedVault) Unlock(password string) ([]string, error) {
 	accounts := 0
 	var phrases []string

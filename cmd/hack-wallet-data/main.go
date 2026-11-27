@@ -1,6 +1,3 @@
-// Command hack-wallet-data collects encrypted browser-extension wallet vaults into a .hwd bundle and recovers mnemonics
-// from it offline. Collection and recovery are separate commands joined by the bundle, so collecting never needs a
-// password.
 package main
 
 import (
@@ -10,8 +7,6 @@ import (
 	"syscall"
 )
 
-// Build information, injected by the justfile through -ldflags; each falls back to the module's build info, then to
-// "dev" or "unknown".
 var (
 	ldflagVersion   = ""
 	ldflagCommit    = ""

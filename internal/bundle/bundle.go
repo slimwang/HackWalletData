@@ -1,5 +1,3 @@
-// Package bundle reads and writes the .hwd file that carries collected vaults from the origin host to the analyst
-// host. It is this tool's own format, so it is decoded strictly: duplicate members and invalid UTF-8 are errors.
 package bundle
 
 import (
@@ -14,10 +12,8 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/privatefile"
 )
 
-// SchemaVersion is the .hwd format version this build writes and the only one it reads.
 const SchemaVersion = 1
 
-// Bundle is the .hwd file archive writes on the origin host and inspect and restore read on the analyst host.
 type Bundle struct {
 	SchemaVersion int          `json:"schema_version"`
 	ToolVersion   string       `json:"tool_version"`
@@ -26,8 +22,6 @@ type Bundle struct {
 	Summary       []SummaryRow `json:"summary,omitempty"`
 }
 
-// SummaryRow is one line of the archive summary, kept so whoever restores the bundle sees what collection missed.
-// Detail and Skipped are the text of the errors archive saw: a bundle carries messages, not Go errors.
 type SummaryRow struct {
 	Browser string   `json:"browser"`
 	Profile string   `json:"profile,omitempty"`
@@ -38,7 +32,6 @@ type SummaryRow struct {
 	Skipped []string `json:"skipped,omitempty"`
 }
 
-// New stamps a bundle of vaults and the archive summary with this build's schema and tool version.
 func New(toolVersion string, vaults []Record, summary []SummaryRow) Bundle {
 	return Bundle{
 		SchemaVersion: SchemaVersion,
@@ -49,11 +42,8 @@ func New(toolVersion string, vaults []Record, summary []SummaryRow) Bundle {
 	}
 }
 
-// maxBytes bounds what Read loads, far above a real bundle's few kilobytes per vault, so a corrupt or hostile file
-// fails before it fills memory.
 const maxBytes = 64 << 20
 
-// Read loads the bundle at path and validates it, every record included.
 func Read(path string) (Bundle, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -65,7 +55,6 @@ func Read(path string) (Bundle, error) {
 		return Bundle{}, fmt.Errorf("%s: %w", path, err)
 	}
 
-	// json/v2 rejects duplicate names and invalid UTF-8, so a tampered bundle cannot mean two things at once.
 	var bundle Bundle
 	if err := json.Unmarshal(data, &bundle); err != nil {
 		return Bundle{}, fmt.Errorf("invalid .hwd JSON: %w", err)
@@ -87,7 +76,6 @@ func readAtMost(reader io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// Validate checks the schema version and that each record is unique and still matches its contents.
 func (b Bundle) Validate() error {
 	if b.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("unsupported .hwd schema version %d", b.SchemaVersion)
@@ -108,7 +96,6 @@ func (b Bundle) Validate() error {
 	return nil
 }
 
-// Write validates bundle and writes it to a new private file at path, never replacing an existing one.
 func Write(path string, bundle Bundle) error {
 	if err := bundle.Validate(); err != nil {
 		return err

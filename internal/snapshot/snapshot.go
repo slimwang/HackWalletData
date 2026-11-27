@@ -1,5 +1,3 @@
-// Package snapshot holds point-in-time copies of one user data dir's wallet storage, which extractors read instead
-// of the live profile.
 package snapshot
 
 import (
@@ -10,16 +8,11 @@ import (
 	"path/filepath"
 )
 
-// Snapshot is a private temporary directory holding copies of storage directories from one user data dir, each under
-// its path relative to that dir.
 type Snapshot struct {
 	path   string
-	failed map[string]error // keyed by the cleaned relative path, so any spelling of a path finds its failure
+	failed map[string]error
 }
 
-// Capture copies each slash-separated path relative to the user data dir into a new private temporary directory,
-// which Close removes. A path that fails keeps its error for Path instead of stopping the rest. Only ctx stops the
-// capture, which then removes what it copied.
 func Capture(ctx context.Context, userDataDirPath string, relativePaths []string) (*Snapshot, error) {
 	tempDir, err := os.MkdirTemp("", "hwd-snapshot-*")
 	if err != nil {
@@ -33,7 +26,7 @@ func Capture(ctx context.Context, userDataDirPath string, relativePaths []string
 		}
 		local, err := localPath(relativePath)
 		if err != nil || captured[local] {
-			continue // Path reports the error of a path outside the snapshot
+			continue
 		}
 		captured[local] = true
 		if err := snapshot.capture(userDataDirPath, local); err != nil {
@@ -43,7 +36,6 @@ func Capture(ctx context.Context, userDataDirPath string, relativePaths []string
 	return snapshot, nil
 }
 
-// capture leaves no partial copy behind, so a failed directory is never read as a smaller database.
 func (s *Snapshot) capture(userDataDirPath, local string) error {
 	target := filepath.Join(s.path, local)
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
@@ -56,8 +48,6 @@ func (s *Snapshot) capture(userDataDirPath, local string) error {
 	return nil
 }
 
-// Path returns the copy of relativePath. It reports fs.ErrNotExist for a path never captured or gone before
-// Capture reached it, and otherwise the error its copy failed with.
 func (s *Snapshot) Path(relativePath string) (string, error) {
 	local, err := localPath(relativePath)
 	if err != nil {
@@ -73,7 +63,6 @@ func (s *Snapshot) Path(relativePath string) (string, error) {
 	return copied, nil
 }
 
-// Close removes every copy.
 func (s *Snapshot) Close() error {
 	if err := os.RemoveAll(s.path); err != nil {
 		return fmt.Errorf("remove snapshot dir %s: %w", s.path, err)
@@ -81,7 +70,6 @@ func (s *Snapshot) Close() error {
 	return nil
 }
 
-// localPath keeps relativePath inside the snapshot.
 func localPath(relativePath string) (string, error) {
 	nativePath := filepath.FromSlash(relativePath)
 	if !filepath.IsLocal(nativePath) {

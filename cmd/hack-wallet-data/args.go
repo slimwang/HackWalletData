@@ -6,7 +6,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/app"
 )
 
-// noArgs rejects any positional argument as a usage error.
 func noArgs(command *cobra.Command, args []string) error {
 	if len(args) > 0 {
 		return app.Usagef("%s accepts no positional arguments", command.Name())
@@ -14,7 +13,6 @@ func noArgs(command *cobra.Command, args []string) error {
 	return nil
 }
 
-// exactOneArg requires exactly one positional argument, named in the error.
 func exactOneArg(label string) cobra.PositionalArgs {
 	return func(command *cobra.Command, args []string) error {
 		if len(args) != 1 {

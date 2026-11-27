@@ -15,11 +15,8 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// DefaultOutputDir is where restore writes its result file unless -d names another directory.
 const DefaultOutputDir = "results"
 
-// RestoreFlags are restore's command-line values as cobra parsed them. The password candidates are not among them:
-// cmd reads those itself, from a flag, a file, or the terminal, once the flags are valid.
 type RestoreFlags struct {
 	BundlePath string
 	Wallet     string
@@ -28,7 +25,6 @@ type RestoreFlags struct {
 	Workers    int
 }
 
-// RestoreOptions are restore's validated inputs; the caller sets Candidates once ValidateRestore passes.
 type RestoreOptions struct {
 	BundlePath string
 	Wallets    []wallet.Wallet
@@ -38,8 +34,6 @@ type RestoreOptions struct {
 	Candidates []string
 }
 
-// ValidateRestore turns restore flags into options, failing before any bundle is read; a result file that already
-// exists fails here rather than after recovery.
 func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	format, err := export.ParseFormat(flags.Format)
 	if err != nil {
@@ -58,19 +52,16 @@ func ValidateRestore(flags RestoreFlags) (RestoreOptions, error) {
 	}, nil
 }
 
-// RestoredVault is one selected vault and what restore made of it.
 type RestoredVault struct {
 	Record    bundle.Record
-	Mnemonics []string // its checksum-valid mnemonics; empty when Err is set
-	Err       error    // why the vault was not recovered
+	Mnemonics []string
+	Err       error
 }
 
-// RestoreSummary is every vault restore tried, in bundle order.
 type RestoreSummary struct {
 	Vaults []RestoredVault
 }
 
-// Recovered counts the vaults that yielded their mnemonics.
 func (s RestoreSummary) Recovered() int {
 	count := 0
 	for _, restored := range s.Vaults {
@@ -81,7 +72,6 @@ func (s RestoreSummary) Recovered() int {
 	return count
 }
 
-// Mnemonics counts the mnemonics recovered, one row each in the result file.
 func (s RestoreSummary) Mnemonics() int {
 	count := 0
 	for _, restored := range s.Vaults {
@@ -90,9 +80,6 @@ func (s RestoreSummary) Mnemonics() int {
 	return count
 }
 
-// Restore recovers the selected vaults against options.Candidates, one vault at a time, and writes their mnemonics to
-// the result directory. A failing vault never stops the others. Its summary holds every vault it tried; its error
-// means no result file was written.
 func Restore(ctx context.Context, options RestoreOptions) (RestoreSummary, error) {
 	loaded, err := readBundle(options.BundlePath)
 	if err != nil {
@@ -117,7 +104,6 @@ func Restore(ctx context.Context, options RestoreOptions) (RestoreSummary, error
 	return summary, export.WriteMnemonics(options.OutputDir, options.Format, rows)
 }
 
-// restoreVault parses the record once, before any candidate is tried.
 func restoreVault(ctx context.Context, record bundle.Record, options RestoreOptions) ([]string, error) {
 	sealed, err := parseVault(record)
 	if err != nil {
@@ -156,7 +142,6 @@ func walletNames(records []bundle.Record) string {
 	return strings.Join(names, ", ")
 }
 
-// mnemonicRows lists one row per recovered mnemonic; the matched password is never among them.
 func mnemonicRows(vaults []RestoredVault) []export.Mnemonic {
 	var rows []export.Mnemonic
 	for _, restored := range vaults {

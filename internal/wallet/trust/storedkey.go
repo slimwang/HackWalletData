@@ -14,17 +14,13 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// The StoredKey types Wallet Core writes; only a mnemonic one holds a recovery phrase.
 const (
 	storedKeyTypeMnemonic   = "mnemonic"
 	storedKeyTypePrivateKey = "private-key"
 )
 
-// errStoredKeyMAC is a StoredKey whose MAC rejects the derived key, which is how a wrong unlock secret surfaces
-// at the Wallet Core layer.
 var errStoredKeyMAC = errors.New("StoredKey MAC verification failed")
 
-// storedKeyJSON is Wallet Core's StoredKey, a Web3 Secret Storage keystore.
 type storedKeyJSON struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
@@ -46,7 +42,6 @@ type storedKeyJSON struct {
 	} `json:"crypto"`
 }
 
-// storedKey is a parsed StoredKey: AES-128-CTR under a scrypt key, authenticated by a Keccak-256 MAC.
 type storedKey struct {
 	id         string
 	keyType    string
@@ -99,8 +94,6 @@ func parseStoredKey(storageID string, raw []byte) (storedKey, error) {
 	}, nil
 }
 
-// supportedScryptParams accepts what Wallet Core writes: a power-of-two N and a 32-byte key, half for AES and half for
-// the MAC. recovery bounds what the parameters cost, as it does for every wallet.
 func supportedScryptParams(n, r, p, dkLen int) bool {
 	return dkLen == 32 && n >= 2 && n&(n-1) == 0 && r > 0 && p > 0
 }
@@ -109,7 +102,6 @@ func (k storedKey) holdsMnemonic() bool {
 	return k.keyType == storedKeyTypeMnemonic
 }
 
-// decrypt verifies the MAC before decrypting, so a wrong secret is errStoredKeyMAC and never garbage.
 func (k storedKey) decrypt(password string) ([]byte, error) {
 	derived, err := scrypt.Key([]byte(password), k.salt, k.n, k.r, k.p, k.dkLen)
 	if err != nil {
@@ -131,7 +123,6 @@ func (k storedKey) decrypt(password string) ([]byte, error) {
 	return plaintext, nil
 }
 
-// layer reports the StoredKey's own scrypt parameters, which Wallet Core records in the key.
 func (k storedKey) layer() vault.Layer {
 	return vault.Layer{
 		Name: "stored_key:" + k.id,

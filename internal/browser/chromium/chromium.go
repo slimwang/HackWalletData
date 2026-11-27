@@ -1,5 +1,3 @@
-// Package chromium is the Chromium base: where its browsers keep profiles and extension storage, and how that storage
-// is opened.
 package chromium
 
 import (
@@ -19,7 +17,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/indexeddb"
 )
 
-// Chrome's on-disk names are constants, so renaming a Go identifier can never move the path a profile is read from.
 const (
 	localExtensionSettingsDir = "Local Extension Settings"
 	indexedDBDir              = "IndexedDB"
@@ -27,9 +24,6 @@ const (
 	preferencesFile           = "Preferences"
 )
 
-// Discover reads the user data dir at profilePath, or the one profile there when profilePath is a profile dir, as
-// chrome://version shows it. Without profilePath it reads the browser's default user data dir, which is absent when
-// the browser is not installed; a path the operator named must exist.
 func Discover(chromiumBrowser browser.Browser, profilePath string) ([]browser.UserDataDir, error) {
 	if profilePath != "" {
 		if dir, ok := dirFromProfilePath(chromiumBrowser, profilePath); ok {
@@ -55,7 +49,6 @@ func Discover(chromiumBrowser browser.Browser, profilePath string) ([]browser.Us
 	return []browser.UserDataDir{dir}, nil
 }
 
-// dirFromProfilePath takes a profile dir, which keeps Preferences but no Local State, as that one profile of its parent.
 func dirFromProfilePath(chromiumBrowser browser.Browser, profilePath string) (browser.UserDataDir, bool) {
 	if !isRegularFile(filepath.Join(profilePath, preferencesFile)) || isRegularFile(filepath.Join(profilePath, localStateFile)) {
 		return browser.UserDataDir{}, false
@@ -77,7 +70,6 @@ func isRegularFile(filePath string) bool {
 func readUserDataDir(chromiumBrowser browser.Browser, userDataDirPath string) (browser.UserDataDir, error) {
 	entries, err := os.ReadDir(userDataDirPath)
 	if err != nil {
-		// The operator named this dir, or it is the browser's default; its path would only add the user name.
 		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 			err = pathErr.Err
 		}
@@ -101,11 +93,8 @@ func isProfileName(name string) bool {
 	return name == "Default" || name == "Guest Profile" || name == "System Profile" || strings.HasPrefix(name, "Profile ")
 }
 
-// errNotLevelDB marks storage that exists but holds nothing a wallet could open.
 var errNotLevelDB = errors.New("storage holds no LevelDB files")
 
-// LocateStorage finds the LevelDB directory an extension keeps storage of kind in, relative to dir. It is absent when
-// the extension keeps none in profile; storage that cannot be checked, or holds no LevelDB files, is an error.
 func LocateStorage(
 	dir browser.UserDataDir, profile browser.Profile, extensionID string, kind browser.StorageKind,
 ) (relativePath string, present bool, err error) {
@@ -150,8 +139,6 @@ func hasLevelDBFile(entries []fs.DirEntry) bool {
 	return false
 }
 
-// OpenStorage opens a copy of extension storage read-only, ordered as its kind requires: Chrome sorts IndexedDB keys
-// with its own comparer.
 func OpenStorage(storageCopyPath string, kind browser.StorageKind) (*leveldb.DB, error) {
 	options := &opt.Options{ReadOnly: true, ErrorIfMissing: true}
 	if kind == browser.IndexedDB {

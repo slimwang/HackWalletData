@@ -6,8 +6,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// discovery is every user data dir that holds wallet storage, and each browser whose data could not be read, which
-// is reported rather than taken as absence.
 type discovery struct {
 	Dirs        []browser.UserDataDir
 	DirFailures []DirFailure
@@ -32,8 +30,6 @@ func discover(browsers []browser.Browser, profilePath string) discovery {
 	return found
 }
 
-// dropProfilesWithoutStorage drops the profiles where no supported wallet keeps storage, and a dir left with none. It
-// keeps a profile whose storage cannot be checked, so the failure is reported.
 func dropProfilesWithoutStorage(dirs []browser.UserDataDir) []browser.UserDataDir {
 	var kept []browser.UserDataDir
 	for _, dir := range dirs {

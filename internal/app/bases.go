@@ -10,7 +10,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// discoverBrowser, like every function in this file, switches on the base here because the base packages import browser.
 func discoverBrowser(targetBrowser browser.Browser, profilePath string) ([]browser.UserDataDir, error) {
 	switch targetBrowser.Base {
 	case browser.Chromium:

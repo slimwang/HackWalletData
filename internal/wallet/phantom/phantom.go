@@ -1,4 +1,3 @@
-// Package phantom reads Phantom's vault: each seed sealed under a master key, itself sealed under the password.
 package phantom
 
 import (
@@ -25,8 +24,6 @@ const (
 	seedKeyPrefix     = ".phantom-labs.vault.seed."
 )
 
-// Extract returns one vault per seed, each carrying the master-key entry it needs; a seed it cannot parse is
-// skipped rather than failing the others.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	encryptionKey, err := db.Get([]byte(encryptionKeyName), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
@@ -82,7 +79,6 @@ func seedVault(encryptionKey []byte, seedKey string, seed []byte) (jsontext.Valu
 	return raw, nil
 }
 
-// Parse decodes a raw Phantom vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

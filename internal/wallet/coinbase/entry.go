@@ -11,22 +11,16 @@ import (
 
 const secretsKeyName = "secrets-id"
 
-// secretsIDBKey is the encoded IndexedDB key ["secrets-id"] that Coinbase keeps its secrets under.
 var secretsIDBKey = indexeddb.ArrayKey(indexeddb.StringKey(secretsKeyName))
 
-// valuePropertyMarker precedes the secrets JSON in the entry's V8 serialization: the string "value" as a
-// one-byte property name, whose varint length follows it.
 var valuePropertyMarker = []byte{'"', 5, 'v', 'a', 'l', 'u', 'e', '"'}
 
-// isSecretsEntryKey matches the entry that holds the object-store record keyed ["secrets-id"], in any database and
-// object store.
 func isSecretsEntryKey(key []byte) bool {
 	prefix, encoded, ok := indexeddb.DecodeKeyPrefix(key)
 	return ok && prefix.DatabaseID != 0 && prefix.ObjectStoreID != 0 &&
 		prefix.IndexID == indexeddb.ObjectStoreDataIndexID && bytes.Equal(encoded, secretsIDBKey)
 }
 
-// secretsJSON finds the first length-prefixed JSON object after a value marker in a V8-serialized value.
 func secretsJSON(value []byte) (json.RawMessage, error) {
 	searchAt := 0
 	for searchAt < len(value) {

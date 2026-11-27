@@ -14,7 +14,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/recovery"
 )
 
-// passwordFlags say where restore's password candidates come from: one on the command line, or a file of them.
 type passwordFlags struct {
 	password     string
 	passwordFile string
@@ -32,8 +31,6 @@ func checkPasswordFlags(flags passwordFlags) error {
 	return nil
 }
 
-// readCandidates takes --password, else --password-file, else a terminal prompt, which keeps the password out of
-// shell history and the process list.
 func readCandidates(ctx context.Context, flags passwordFlags, stdin *os.File, stderr io.Writer) ([]string, error) {
 	switch {
 	case flags.password != "":
@@ -55,8 +52,6 @@ type typedPassword struct {
 	err      error
 }
 
-// promptPassword reads one password without echo. A pending terminal read cannot be interrupted, so ctx ends the wait
-// instead and restores the terminal, and the read ends with the process.
 func promptPassword(ctx context.Context, stdin *os.File, stderr io.Writer) (string, error) {
 	fileDescriptor := int(stdin.Fd())
 	state, err := term.GetState(fileDescriptor)

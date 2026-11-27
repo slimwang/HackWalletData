@@ -10,7 +10,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// ArchiveFlags are archive's command-line values as cobra parsed them.
 type ArchiveFlags struct {
 	Browser     string
 	ProfilePath string
@@ -18,16 +17,14 @@ type ArchiveFlags struct {
 	OutputPath  string
 }
 
-// ArchiveOptions are archive's validated inputs; the caller sets ToolVersion, which the bundle records.
 type ArchiveOptions struct {
 	Browsers    []browser.Browser
 	Wallets     []wallet.Wallet
-	ProfilePath string // a user data dir or one profile in it, for the one browser -b names; "" reads the default
+	ProfilePath string
 	BundlePath  string
 	ToolVersion string
 }
 
-// ValidateArchive checks every flag before any browser profile is read, so a bad flag fails fast.
 func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 	browsers, err := parseBrowsers(flags.Browser)
 	if err != nil {
@@ -47,9 +44,6 @@ func ValidateArchive(flags ArchiveFlags) (ArchiveOptions, error) {
 	return ArchiveOptions{Browsers: browsers, Wallets: wallets, ProfilePath: profilePath, BundlePath: flags.OutputPath}, nil
 }
 
-// Archive collects the selected wallets' vaults into one bundle at options.BundlePath, one user data dir at a time, so
-// at most one dir's copies are on disk. Its summary holds every outcome, whether or not a bundle was written; its
-// error means none was.
 func Archive(ctx context.Context, options ArchiveOptions) (ArchiveSummary, error) {
 	found := discover(options.Browsers, options.ProfilePath)
 	summary := ArchiveSummary{DirFailures: found.DirFailures}

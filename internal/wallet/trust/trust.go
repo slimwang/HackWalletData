@@ -1,4 +1,3 @@
-// Package trust reads Trust Wallet's vault: Wallet Core StoredKeys, listed by a vault that the password opens.
 package trust
 
 import (
@@ -32,8 +31,6 @@ const (
 	passkeyKDFKey    = "trust:passkeys:pbkdf2"
 )
 
-// Extract gathers every entry recovery needs into one vault. A wallet list or StoredKey it cannot read is
-// skipped, since the others may still recover.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	entries := make(map[string]json.RawMessage)
 	if err := readFixedEntries(db, entries); err != nil {
@@ -57,8 +54,6 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, skipped, nil
 }
 
-// readFixedEntries copies the password KDF and the vault, which every Trust Wallet holds, and the passkey bridge,
-// which only some do.
 func readFixedEntries(db *leveldb.DB, entries map[string]json.RawMessage) error {
 	for _, key := range []string{passwordKDFKey, vaultKey} {
 		found, err := readEntry(db, entries, key)
@@ -92,8 +87,6 @@ func readEntry(db *leveldb.DB, entries map[string]json.RawMessage, key string) (
 	return true, nil
 }
 
-// readPasskeyActive reads whether the persisted store names a passkey, the one fact recovery needs from the store. It
-// is nil when the store is missing or unreadable.
 func readPasskeyActive(db *leveldb.DB) (*bool, error) {
 	value, err := db.Get([]byte(storeKey), nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
@@ -109,7 +102,6 @@ func readPasskeyActive(db *leveldb.DB) (*bool, error) {
 	return new(named), nil
 }
 
-// storeNamesPasskey reads settings.passkeyId from the persisted store, the third element of ["persist", n, state].
 func storeNamesPasskey(value []byte) (named, known bool) {
 	decoded, err := storedjson.Unquote(value)
 	if err != nil {
@@ -131,7 +123,6 @@ func storeNamesPasskey(value []byte) (named, known bool) {
 	return passkeyID != "" && passkeyID != "null" && passkeyID != `""`, true
 }
 
-// readWalletLists copies each wallet list and the StoredKeys it names; at least one list must be readable.
 func readWalletLists(db *leveldb.DB, entries map[string]json.RawMessage) ([]error, error) {
 	var skipped []error
 	found := false
@@ -176,8 +167,6 @@ func readStoredKeys(db *leveldb.DB, entries map[string]json.RawMessage, walletID
 	return skipped
 }
 
-// storedKeyFields are the StoredKey fields recovery reads, and the only ones a bundle keeps: activeAccounts alone lists
-// every address and extended public key the wallet derived, which would show its holdings to anyone with the bundle.
 var storedKeyFields = []string{"id", "type", "crypto"}
 
 func minimalStoredKey(value []byte) (json.RawMessage, error) {
@@ -198,7 +187,6 @@ func minimalStoredKey(value []byte) (json.RawMessage, error) {
 	return json.Marshal(kept)
 }
 
-// decodeWalletList returns the StoredKey IDs a wallet list holds, refusing an empty one.
 func decodeWalletList(value []byte) ([]string, error) {
 	decoded, err := storedjson.Unquote(value)
 	if err != nil {
@@ -211,7 +199,6 @@ func decodeWalletList(value []byte) ([]string, error) {
 	return walletIDs, nil
 }
 
-// Parse decodes a raw Trust Wallet vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

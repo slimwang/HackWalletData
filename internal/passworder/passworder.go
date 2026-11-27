@@ -1,5 +1,3 @@
-// Package passworder opens @metamask/browser-passworder ciphertexts: AES-256-GCM under a key PBKDF2 derives from
-// the password. MetaMask keeps its KeyringController vault this way, and Binance, OKX and Trust Wallet reuse it.
 package passworder
 
 import (
@@ -19,19 +17,17 @@ import (
 )
 
 const (
-	// minCiphertext is one byte of plaintext plus the 16-byte GCM tag; anything shorter cannot hold a vault.
 	minCiphertext = 17
-	keyBytes      = 32 // AES-256
+	keyBytes      = 32
 )
 
-// Vault is a browser-passworder ciphertext and the key-derivation parameters it records.
 type Vault struct {
 	Data       []byte
 	IV         []byte
 	Salt       []byte
-	Algorithm  string // keyMetadata.algorithm; "" in vaults older than key metadata
-	Hash       string // keyMetadata.params.hash, upper-cased; "" means SHA-256
-	Iterations int    // keyMetadata.params.iterations; 0 when not recorded
+	Algorithm  string
+	Hash       string
+	Iterations int
 }
 
 type vaultJSON struct {
@@ -47,7 +43,6 @@ type vaultJSON struct {
 	} `json:"keyMetadata"`
 }
 
-// Parse decodes browser-passworder JSON: base64 data, iv and salt, and the optional key metadata.
 func Parse(raw []byte) (Vault, error) {
 	var encoded vaultJSON
 	if err := json.Unmarshal(raw, &encoded); err != nil {
@@ -81,7 +76,6 @@ func Parse(raw []byte) (Vault, error) {
 	}, nil
 }
 
-// Open decrypts the vault with password; a password the GCM tag rejects is vault.ErrCandidateRejected.
 func (v Vault) Open(password string) ([]byte, error) {
 	newHash, err := hashFunc(v.Hash)
 	if err != nil {
@@ -107,7 +101,6 @@ func (v Vault) Open(password string) ([]byte, error) {
 	return plaintext, nil
 }
 
-// Layer describes v as the vault layer called name, whose PBKDF2 parameters come from params.
 func (v Vault) Layer(name string, params vault.ParamSource) vault.Layer {
 	return vault.Layer{
 		Name: name,
@@ -122,7 +115,6 @@ func (v Vault) Layer(name string, params vault.ParamSource) vault.Layer {
 	}
 }
 
-// kdfAlgorithm names the PBKDF2 variant Open derives with, or the recorded hash Open would reject.
 func kdfAlgorithm(hashName string) vault.KDFAlgorithm {
 	switch hashName {
 	case "", "SHA-256":
@@ -145,7 +137,6 @@ func hashFunc(name string) (func() hash.Hash, error) {
 	}
 }
 
-// decodeBase64 accepts padded and unpadded base64, as extensions write both.
 func decodeBase64(value string) ([]byte, error) {
 	decoded, err := base64.StdEncoding.DecodeString(value)
 	if err == nil {

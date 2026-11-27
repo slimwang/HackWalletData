@@ -1,4 +1,3 @@
-// Package browser holds the browser table and the types the base packages hand the pipeline.
 package browser
 
 import (
@@ -7,7 +6,6 @@ import (
 	"slices"
 )
 
-// Browser is one browser HWD knows. Name is the -b value and every vault's browser; DisplayName goes in the log.
 type Browser struct {
 	Name        string
 	DisplayName string
@@ -18,19 +16,16 @@ type Browser struct {
 	Windows Platform
 }
 
-// Base is what a browser is built on; it selects the base package.
 type Base int
 
 const (
 	Chromium Base = iota + 1
 )
 
-// Platform is one OS's half of a Browser; one without a UserDataDirRelativePath means the browser is not supported there.
 type Platform struct {
-	UserDataDirRelativePath string // slash-separated, relative to the OS's user data root (see userDataRoot)
+	UserDataDirRelativePath string
 }
 
-// Supported returns the browsers of the running OS, in table order.
 func Supported() []Browser {
 	var out []Browser
 	for _, browser := range browsers {
@@ -41,7 +36,6 @@ func Supported() []Browser {
 	return out
 }
 
-// Names are this OS's browser names, sorted for the -b help.
 func Names() []string {
 	supported := Supported()
 	names := make([]string, len(supported))
@@ -52,7 +46,6 @@ func Names() []string {
 	return names
 }
 
-// Lookup finds one of this OS's browsers by name.
 func Lookup(name string) (Browser, bool) {
 	for _, browser := range Supported() {
 		if browser.Name == name {
@@ -62,7 +55,6 @@ func Lookup(name string) (Browser, bool) {
 	return Browser{}, false
 }
 
-// DefaultUserDataDirPath is where the browser keeps its profiles on this OS when -p does not say otherwise.
 func (b Browser) DefaultUserDataDirPath() (string, error) {
 	relativePath := b.Platform().UserDataDirRelativePath
 	if relativePath == "" {

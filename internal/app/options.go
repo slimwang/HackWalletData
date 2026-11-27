@@ -12,7 +12,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// all is the -b and -w value that selects every browser or wallet.
 const all = "all"
 
 func selectsAll(value string) bool {
@@ -20,7 +19,6 @@ func selectsAll(value string) bool {
 	return value == "" || strings.EqualFold(value, all)
 }
 
-// parseBrowsers resolves -b to this OS's browsers: every one for all, else the one named.
 func parseBrowsers(value string) ([]browser.Browser, error) {
 	if selectsAll(value) {
 		return browser.Supported(), nil
@@ -32,7 +30,6 @@ func parseBrowsers(value string) ([]browser.Browser, error) {
 	return []browser.Browser{named}, nil
 }
 
-// parseWallets keeps a repeated wallet once and in registry order, so the bundle never depends on how -w was typed.
 func parseWallets(value string) ([]wallet.Wallet, error) {
 	if selectsAll(value) {
 		return wallet.All(), nil
@@ -60,7 +57,6 @@ func parseWallets(value string) ([]wallet.Wallet, error) {
 	return wallets, nil
 }
 
-// parseProfilePath keeps -p only when -b names one browser: with all, one path would stand for every browser.
 func parseProfilePath(path string, browserNamed bool) (string, error) {
 	if path == "" {
 		return "", nil
@@ -78,7 +74,6 @@ func parseProfilePath(path string, browserNamed bool) (string, error) {
 	return path, nil
 }
 
-// checkBundlePath fails before collection rather than after it: the bundle is never overwritten.
 func checkBundlePath(path string) error {
 	if path == "" {
 		return Usagef("-o needs a bundle path")
@@ -97,7 +92,6 @@ func checkBundlePath(path string) error {
 	return nil
 }
 
-// checkAbsent refuses an output path that already exists, before the run that would end by writing it.
 func checkAbsent(path string) error {
 	_, err := os.Lstat(path)
 	switch {

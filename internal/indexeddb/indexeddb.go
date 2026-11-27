@@ -1,4 +1,3 @@
-// Package indexeddb reads the key encoding of Chrome's IndexedDB LevelDB backing store.
 package indexeddb
 
 import (
@@ -9,12 +8,10 @@ import (
 	"unicode/utf16"
 )
 
-// keyType is the byte an encoded IndexedDB key starts with.
 type keyType byte
 
-// Key types, from Chrome's content/browser/indexed_db key encoding.
 const (
-	keyTypeNull   keyType = 0 // also the encoding of an invalid key
+	keyTypeNull   keyType = 0
 	keyTypeString keyType = 1
 	keyTypeDate   keyType = 2
 	keyTypeNumber keyType = 3
@@ -23,28 +20,24 @@ const (
 	keyTypeBinary keyType = 6
 )
 
-// Index IDs of the records an object store keeps under its own prefix.
 const (
-	ObjectStoreDataIndexID = 1  // the object store's records
-	blobEntryIndexID       = 3  // the last of the object store's own indexes
-	minimumIndexID         = 30 // the first ID a user-defined index can have
+	ObjectStoreDataIndexID = 1
+	blobEntryIndexID       = 3
+	minimumIndexID         = 30
 )
 
-// Metadata types, the byte that follows a metadata key's prefix.
 const (
-	databaseFreeListType = 100 // global metadata: obsolete database free-list entry
-	databaseNameType     = 201 // global metadata: origin and database name
+	databaseFreeListType = 100
+	databaseNameType     = 201
 
-	objectStoreMetaDataType = 50  // database metadata: object store ID and metadata type
-	indexMetaDataType       = 100 // database metadata: object store ID, index ID and metadata type
-	objectStoreFreeListType = 150 // database metadata: obsolete object-store free-list entry
-	indexFreeListType       = 151 // database metadata: obsolete index free-list entry
-	objectStoreNamesType    = 200 // database metadata: object store name
-	indexNamesType          = 201 // database metadata: object store ID and index name
+	objectStoreMetaDataType = 50
+	indexMetaDataType       = 100
+	objectStoreFreeListType = 150
+	indexFreeListType       = 151
+	objectStoreNamesType    = 200
+	indexNamesType          = 201
 )
 
-// StringKey encodes value the way IndexedDB keys a string: its type, its length in UTF-16 code units, then
-// those units big-endian.
 func StringKey(value string) []byte {
 	units := utf16.Encode([]rune(value))
 	key := binary.AppendUvarint([]byte{byte(keyTypeString)}, uint64(len(units)))
@@ -54,7 +47,6 @@ func StringKey(value string) []byte {
 	return key
 }
 
-// ArrayKey encodes an IndexedDB array key from its already encoded elements.
 func ArrayKey(elements ...[]byte) []byte {
 	key := binary.AppendUvarint([]byte{byte(keyTypeArray)}, uint64(len(elements)))
 	for _, element := range elements {
@@ -63,8 +55,6 @@ func ArrayKey(elements ...[]byte) []byte {
 	return key
 }
 
-// Comparer is Chrome's legacy idb_cmp1 key ordering, which opening an IndexedDB LevelDB requires.
-// A correct ordering matters even for a full scan, as LevelDB merges entries from several tables and logs.
 type Comparer struct{}
 
 func (Comparer) Compare(a, b []byte) int {
@@ -111,14 +101,12 @@ func (Comparer) Separator(_, _, _ []byte) []byte { return nil }
 
 func (Comparer) Successor(_, _ []byte) []byte { return nil }
 
-// KeyPrefix is the database, object store and index a key belongs to.
 type KeyPrefix struct {
 	DatabaseID    uint64
 	ObjectStoreID uint64
 	IndexID       uint64
 }
 
-// DecodeKeyPrefix splits a key into its prefix and the encoded rest; ok is false for a key too short to hold one.
 func DecodeKeyPrefix(key []byte) (KeyPrefix, []byte, bool) {
 	if len(key) == 0 {
 		return KeyPrefix{}, nil, false
@@ -312,7 +300,6 @@ func compareEncodedIDBKey(a, b []byte) (int, []byte, []byte, bool) {
 	}
 }
 
-// keyTypeRank is the order IndexedDB sorts key types in: the minimum sentinel first, the null sentinel last.
 func keyTypeRank(typeByte keyType) (int, bool) {
 	switch typeByte {
 	case keyTypeMinKey:
@@ -347,9 +334,6 @@ func compareLengthPrefixedBytes(a, b []byte, width int) (int, []byte, []byte, bo
 	return bytes.Compare(restA[:bytesA], restB[:bytesB]), restA[bytesA:], restB[bytesB:], true
 }
 
-// takeLengthPrefixedRun reads an element count and converts it to a byte run,
-// rejecting any count that does not fit in the bytes that follow it.
-//
 //nolint:gosec // G115: capacity is a non-negative int, and count is compared against it before the conversion.
 func takeLengthPrefixedRun(value []byte, width int) (int, []byte, bool) {
 	count, rest, ok := takeUvarint(value)

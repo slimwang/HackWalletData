@@ -1,6 +1,5 @@
 package browser
 
-// browsers is in discovery order; other Chromium browsers join only after passing the real-browser matrix.
 var browsers = []Browser{
 	{
 		Name: "chrome", DisplayName: "Chrome", Base: Chromium,

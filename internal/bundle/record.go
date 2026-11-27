@@ -9,9 +9,6 @@ import (
 	"fmt"
 )
 
-// Record is one encrypted wallet vault as the bundle keeps it. ID hashes the other identity fields with the RFC 8785
-// canonical form of the raw vault, so it is a stable reference and the record's integrity check at once, and no
-// re-encoding of the same JSON (whitespace, escaping, member order) can break it.
 type Record struct {
 	ID       string         `json:"id"`
 	Wallet   string         `json:"wallet"`
@@ -21,8 +18,6 @@ type Record struct {
 	RawVault jsontext.Value `json:"raw_vault"`
 }
 
-// NewRecord returns record with its raw vault compacted and its ID computed from its contents, ignoring any ID it
-// already carries. JSON with no canonical form, as with duplicate names or invalid UTF-8, is rejected.
 func NewRecord(record Record) (Record, error) {
 	record.RawVault = record.RawVault.Clone()
 	if err := record.RawVault.Compact(); err != nil {
@@ -36,7 +31,6 @@ func NewRecord(record Record) (Record, error) {
 	return record, nil
 }
 
-// Validate checks that r names its wallet and format and that its ID still matches its contents.
 func (r Record) Validate() error {
 	if r.ID == "" || r.Wallet == "" || r.Format == "" {
 		return errors.New("vault record is missing identity fields")

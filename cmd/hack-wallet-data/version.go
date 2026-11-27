@@ -26,8 +26,6 @@ func newVersionCommand() *cobra.Command {
 	}
 }
 
-// versionInfo resolves the build stamp: ldflags first, then the module's build
-// info (a tag or pseudo-version, and the VCS revision and time), then "dev".
 func versionInfo() (version, commit, buildDate string) {
 	version, commit, buildDate = ldflagVersion, ldflagCommit, ldflagBuildDate
 	info, ok := debug.ReadBuildInfo()

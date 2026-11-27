@@ -6,8 +6,6 @@ import (
 	"os"
 )
 
-// ReadCandidateFile reads one candidate per line, dropping empty lines and exact duplicates while keeping the
-// first occurrence's order.
 func ReadCandidateFile(path string) ([]string, error) {
 	file, err := os.Open(path)
 	if err != nil {

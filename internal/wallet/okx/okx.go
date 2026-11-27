@@ -1,4 +1,3 @@
-// Package okx reads OKX Wallet's vault: a MetaMask-derived KeyringController vault that can be bound to the device.
 package okx
 
 import (
@@ -20,11 +19,8 @@ const (
 	Format      = "okx-keyring-controller-v2"
 )
 
-// controllerKeys hold the KeyringController: the live entry first, then the backup OKX keeps beside it.
 var controllerKeys = []string{"KeyringController", "backupKeyring"}
 
-// Extract records this machine's device facts beside the controller, as a device-bound vault cannot be
-// unlocked anywhere else without them.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	storageKey, controller, err := readController(db)
 	if err != nil {
@@ -48,7 +44,6 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	return []jsontext.Value{raw}, nil, nil
 }
 
-// readController returns the first controller entry whose vaultV2 parses, or why the last one present did not.
 func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	var lastErr error
 	for _, key := range controllerKeys {
@@ -76,7 +71,6 @@ func readController(db *leveldb.DB) (string, json.RawMessage, error) {
 	return "", nil, fmt.Errorf("%w: no KeyringController or backupKeyring entry", vault.ErrNotFound)
 }
 
-// Parse decodes a raw OKX Wallet vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }

@@ -15,16 +15,13 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/log"
 )
 
-// Exit codes, which scripts rely on.
 const (
-	exitOK      = 0 // complete success
-	exitFailure = 1 // failed with no valid result
-	exitUsage   = 2 // command-line misuse
-	exitPartial = 3 // a valid result beside a failure
+	exitOK      = 0
+	exitFailure = 1
+	exitUsage   = 2
+	exitPartial = 3
 )
 
-// run builds the command tree, executes it, and maps the result to an exit code. It is the single testable seam
-// over the cobra wiring.
 func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	log.SetOutput(stderr)
 	root := newRootCommand(stdin)
@@ -47,7 +44,6 @@ func run(ctx context.Context, args []string, stdin *os.File, stdout, stderr io.W
 	return exitFailure
 }
 
-// partialError marks a command that produced its result beside a failure; run maps it to exitPartial.
 type partialError struct{ message string }
 
 func (e *partialError) Error() string { return e.message }
@@ -56,7 +52,6 @@ func partialf(format string, args ...any) error {
 	return &partialError{message: fmt.Sprintf(format, args...)}
 }
 
-// unknownCommand replaces cobra's own check, whose plain error could only be told apart by its text.
 func unknownCommand(command *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
@@ -67,8 +62,6 @@ func unknownCommand(command *cobra.Command, args []string) error {
 	return app.Usagef("unknown command %q for %q", args[0], command.CommandPath())
 }
 
-// newRootCommand builds the command tree. Commands write to cobra's out and err streams, which run sets; only restore
-// reads stdin, whose terminal it needs for the password prompt.
 func newRootCommand(stdin *os.File) *cobra.Command {
 	var verbose bool
 	root := &cobra.Command{

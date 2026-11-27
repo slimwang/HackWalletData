@@ -9,7 +9,6 @@ import (
 
 func (b Browser) Platform() Platform { return b.Linux }
 
-// userDataRoot follows XDG_CONFIG_HOME, as Chromium does.
 func userDataRoot() (string, error) {
 	if configDir := os.Getenv("XDG_CONFIG_HOME"); configDir != "" {
 		return configDir, nil

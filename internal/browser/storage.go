@@ -1,11 +1,10 @@
 package browser
 
-// StorageKind is the extension storage backend a wallet keeps its vault in.
 type StorageKind int
 
 const (
-	LocalExtensionSettings StorageKind = iota + 1 // chrome.storage.local: a plain LevelDB
-	IndexedDB                                     // a LevelDB ordered by Chrome's IndexedDB comparer
+	LocalExtensionSettings StorageKind = iota + 1
+	IndexedDB
 )
 
 func (k StorageKind) String() string {

@@ -16,8 +16,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// Phantom records kdf, iterations, digest, salt and nonce, but not its scrypt cost, so these come from the
-// distributed extension. A change on Phantom's side looks like a wrong password, so Describe reports them assumed.
 const (
 	scryptN         = 1 << 12
 	scryptR         = 8
@@ -27,10 +25,8 @@ const (
 	saltBytes       = 16
 )
 
-// errUnauthenticated is a box whose Poly1305 tag rejects the key it was opened with.
 var errUnauthenticated = errors.New("XSalsa20-Poly1305 authentication failed")
 
-// envelope is the raw vault this build records: one seed entry beside the master-key entry that opens it.
 type envelope struct {
 	EncryptionKeyStorageKey string          `json:"encryption_key_storage_key"`
 	EncryptionKey           json.RawMessage `json:"encryption_key"`
@@ -38,7 +34,6 @@ type envelope struct {
 	Seed                    json.RawMessage `json:"seed"`
 }
 
-// encryptedText is how Phantom stores a sealed value, every byte field base58-encoded.
 type encryptedText struct {
 	Encrypted  string `json:"encrypted"`
 	Nonce      string `json:"nonce"`
@@ -48,23 +43,20 @@ type encryptedText struct {
 	Digest     string `json:"digest"`
 }
 
-// box is a decoded encryptedText: a NaCl secretbox under a key scrypt derives from a password.
 type box struct {
 	ciphertext []byte
 	nonce      [nonceBytes]byte
 	salt       []byte
-	iterations int    // recorded by Phantom but unused by scrypt
-	digest     string // likewise
+	iterations int
+	digest     string
 }
 
 type parsedVault struct {
 	seedIdentifier string
-	masterKey      box // sealed under the password
-	seed           box // sealed under the master key
+	masterKey      box
+	seed           box
 }
 
-// seedDetails is what inspect reports beside the two layers: the seed they seal, and the PBKDF2-style metadata
-// Phantom records on each layer although scrypt never reads it.
 type seedDetails struct {
 	SeedIdentifier    string           `json:"seed_identifier"`
 	UnusedKDFMetadata []unusedMetadata `json:"unused_kdf_metadata"`
@@ -152,7 +144,6 @@ func decodeBox(text encryptedText) (box, error) {
 	return sealed, nil
 }
 
-// open derives the box key from password with scrypt and authenticates the box with it.
 func (b box) open(password []byte) ([]byte, error) {
 	derived, err := scrypt.Key(password, b.salt, scryptN, scryptR, scryptP, derivedKeyBytes)
 	if err != nil {
@@ -184,7 +175,6 @@ func (b box) unusedMetadata(name string) unusedMetadata {
 	return unusedMetadata{Layer: name, Iterations: b.iterations, Digest: b.digest}
 }
 
-// Describe reports the master key, which the password opens, then the seed, which the master key opens.
 func (v parsedVault) Describe() vault.Description {
 	return vault.Description{
 		Authentication: vault.AuthenticationPassword,
@@ -196,7 +186,6 @@ func (v parsedVault) Describe() vault.Description {
 	}
 }
 
-// Unlock rejects the password only at the master key: a seed that then fails to authenticate is corrupt.
 func (v parsedVault) Unlock(password string) ([]string, error) {
 	masterKey, err := v.masterKey.open([]byte(password))
 	if errors.Is(err, errUnauthenticated) {
@@ -216,7 +205,6 @@ func (v parsedVault) Unlock(password string) ([]string, error) {
 	return v.recoverSeed(plaintext)
 }
 
-// recoverSeed turns the decrypted seed's entropy into its mnemonic, after checking the seed is the one named.
 func (v parsedVault) recoverSeed(plaintext []byte) ([]string, error) {
 	var seed struct {
 		Version    int             `json:"version"`
@@ -243,8 +231,6 @@ func (v parsedVault) recoverSeed(plaintext []byte) ([]string, error) {
 	return mnemonic.Valid([]string{phrase})
 }
 
-// decodeEntropy reads the object JSON.stringify writes for a Uint8Array, keyed "0", "1", and so on, or the plain
-// array of bytes; either way the length must be one BIP-39 allows.
 func decodeEntropy(raw json.RawMessage) ([]byte, error) {
 	var entropy []byte
 	switch trimmed := bytes.TrimSpace(raw); {

@@ -37,7 +37,6 @@ func newRestoreCommand(stdin *os.File) *cobra.Command {
 	return command
 }
 
-// runRestore checks every flag before the password is read, so a bad flag never consumes stdin or prompts.
 func runRestore(ctx context.Context, stdin *os.File, stderr io.Writer, flags app.RestoreFlags, passwords passwordFlags) error {
 	if err := checkPasswordFlags(passwords); err != nil {
 		return err

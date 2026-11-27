@@ -6,15 +6,12 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// plannedExtraction is one selected wallet's storage in one profile, found before anything is copied.
 type plannedExtraction struct {
 	Profile             browser.Profile
 	Wallet              wallet.Wallet
-	StorageRelativePath string // slash-separated, relative to the user data dir
+	StorageRelativePath string
 }
 
-// planExtractions only stats each selected wallet's storage, so it opens nothing. It returns the extractions to run, in
-// output order, and a Result for each selected wallet that will not be extracted.
 func planExtractions(dir browser.UserDataDir, wallets []wallet.Wallet) (extractions []plannedExtraction, skipped []Result) {
 	for _, profile := range dir.Profiles {
 		for _, selected := range wallets {

@@ -91,14 +91,11 @@ func linuxCPUModel() string {
 	return fallback
 }
 
-// deviceFactors is the vault's randomPasswordParams: which device facts, by position, went into its password.
 type deviceFactors struct {
 	Version    int    `json:"version"`
 	Successful []bool `json:"successfulList"`
 }
 
-// devicePassword is the suffix OKX appends to the password of a device-bound vault: the SHA-256 of the device
-// facts the vault marks as used, or "" when none is.
 func devicePassword(factors deviceFactors, device deviceContext) (string, error) {
 	values, err := deviceFactorValues(factors.Version, device)
 	if err != nil {

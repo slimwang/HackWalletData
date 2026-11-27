@@ -15,8 +15,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/wallet"
 )
 
-// printSummary shows the rows the bundle keeps as a table. It is not part of the output, so failing to print it never
-// fails the run.
 func printSummary(stderr io.Writer, rows []bundle.SummaryRow) {
 	table := tabwriter.NewWriter(stderr, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(table, "Browser\tProfile\tWallet\tResult\tVaults\tDetail")
@@ -29,8 +27,6 @@ func printSummary(stderr io.Writer, rows []bundle.SummaryRow) {
 	}
 }
 
-// printInspection prints the report as JSON, or as a table with one row per key derivation, so that vaults of
-// unrelated formats compare side by side. In the table, a vault that did not parse is a warning instead of a row.
 func printInspection(stdout io.Writer, report app.InspectReport, asJSON bool) error {
 	if asJSON {
 		return export.WriteJSON(stdout, report)
@@ -57,7 +53,6 @@ func printInspection(stdout io.Writer, report app.InspectReport, asJSON bool) er
 	return table.Flush()
 }
 
-// kdfCost reads as the parameters a wallet records: an iteration count for PBKDF2; N, r, and p for scrypt.
 func kdfCost(kdf vault.KDF) string {
 	if kdf.Algorithm == vault.Scrypt {
 		return fmt.Sprintf("N=%d r=%d p=%d", kdf.N, kdf.R, kdf.P)
@@ -85,8 +80,6 @@ func summaryDetail(row bundle.SummaryRow) string {
 	}
 }
 
-// printRestoreFailures says why each vault was not recovered. Every candidate rejected has two possible causes, and
-// both are named, since a wallet that changed a key-derivation parameter rejects the right password too.
 func printRestoreFailures(summary app.RestoreSummary) {
 	for _, restored := range summary.Vaults {
 		if restored.Err == nil {

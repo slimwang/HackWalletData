@@ -12,7 +12,7 @@ import (
 
 type parsedVault struct {
 	cipher passworder.Vault
-	params vault.ParamSource // where cipher.Iterations came from
+	params vault.ParamSource
 }
 
 func parse(raw []byte) (parsedVault, error) {

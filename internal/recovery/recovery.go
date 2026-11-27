@@ -1,4 +1,3 @@
-// Package recovery tries password candidates against a sealed vault.
 package recovery
 
 import (
@@ -11,7 +10,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// ErrNoCandidateMatched reports a vault every candidate was tried against without unlocking it.
 var ErrNoCandidateMatched = errors.New("no candidate matched")
 
 type answer struct {
@@ -19,10 +17,6 @@ type answer struct {
 	err       error
 }
 
-// Unlock tries the candidates against sealed, at most workers at a time; 0 or less uses GOMAXPROCS. It stops every
-// worker at the first answer: a candidate that unlocks the vault, or an error no other candidate would change. Its
-// error is ErrCostOutOfBounds, before any candidate, when the vault's key derivation costs more than the bounds in
-// cost.go; ErrNoCandidateMatched when every candidate was rejected; and wraps ctx's when ctx stopped the attempt.
 func Unlock(ctx context.Context, sealed vault.Encrypted, candidates []string, workers int) ([]string, error) {
 	if err := checkCost(sealed.Describe()); err != nil {
 		return nil, err
@@ -49,7 +43,7 @@ func Unlock(ctx context.Context, sealed vault.Encrypted, candidates []string, wo
 				select {
 				case answers <- answer{mnemonics: mnemonics, err: err}:
 					stopAttempt()
-				default: // another worker answered first
+				default:
 				}
 				return
 			}

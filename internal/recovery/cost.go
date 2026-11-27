@@ -9,21 +9,15 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// ErrCostOutOfBounds reports a vault whose key derivation costs more than this build will pay per candidate. A raw
-// vault records its own cost parameters, so a crafted bundle could otherwise stall every worker or exhaust memory.
 var ErrCostOutOfBounds = errors.New("key derivation cost out of bounds")
 
-// Each bound sits far above the costliest derivations in the labs, Trust's unlock secret (210000 PBKDF2-SHA512
-// iterations over 8 blocks) and its scrypt N=16384, r=8, p=4, and far below what would stall a machine on every
-// candidate.
 const (
-	maxPBKDF2Blocks = 10_000_000 // iterations × the hash blocks one key takes
-	maxScryptMemory = 1 << 30    // bytes; scrypt holds 128·N·r of them
-	maxScryptBlocks = 1 << 24    // N·r·p
+	maxPBKDF2Blocks = 10_000_000
+	maxScryptMemory = 1 << 30
+	maxScryptBlocks = 1 << 24
 	maxKeyBytes     = 1024
 )
 
-// checkCost bounds every key derivation the description reports, which is every derivation Unlock performs.
 func checkCost(description vault.Description) error {
 	for _, layer := range description.Layers {
 		if err := checkKDF(layer.KDF); err != nil {
@@ -57,7 +51,6 @@ func checkPBKDF2(iterations, keyBytes, hashBytes int) error {
 	return nil
 }
 
-// checkScrypt orders its comparisons so that no product can overflow.
 func checkScrypt(n, r, p int) error { //nolint:varnamelen // n, r, and p are scrypt's own parameter names
 	if n < 2 || r < 1 || p < 1 || n > maxScryptBlocks/r || 128*n*r > maxScryptMemory || n*r > maxScryptBlocks/p {
 		return fmt.Errorf("scrypt N=%d, r=%d, p=%d", n, r, p)

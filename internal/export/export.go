@@ -1,5 +1,3 @@
-// Package export writes what the commands hand over as data: the JSON inspect prints and the result file restore
-// writes. Nothing it writes carries a password.
 package export
 
 import (
@@ -15,7 +13,6 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/privatefile"
 )
 
-// WriteJSON writes value indented, deterministic, and newline-terminated, as inspect prints and restore saves.
 func WriteJSON(out io.Writer, value any) error {
 	data, err := marshalJSON(value)
 	if err != nil {
@@ -33,7 +30,6 @@ func marshalJSON(value any) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// Format is the file format restore writes its results in.
 type Format int
 
 const (
@@ -52,7 +48,6 @@ func (f Format) String() string {
 	}
 }
 
-// ParseFormat reads a -f value; empty means JSON.
 func ParseFormat(name string) (Format, error) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", "json":
@@ -64,7 +59,6 @@ func ParseFormat(name string) (Format, error) {
 	}
 }
 
-// Mnemonic is one recovered mnemonic as the result file records it.
 type Mnemonic struct {
 	VaultID  string `json:"vault_id"`
 	Wallet   string `json:"wallet"`
@@ -73,8 +67,6 @@ type Mnemonic struct {
 	Mnemonic string `json:"mnemonic"`
 }
 
-// WriteMnemonics writes rows to mnemonic.json or mnemonic.csv in dir, which it creates owner-only. Every row is a
-// wallet secret, so the file is private and never replaces an existing one.
 func WriteMnemonics(dir string, format Format, rows []Mnemonic) error {
 	var (
 		data []byte
@@ -97,7 +89,6 @@ func WriteMnemonics(dir string, format Format, rows []Mnemonic) error {
 	return privatefile.Write(MnemonicPath(dir, format), data)
 }
 
-// MnemonicPath is the file WriteMnemonics writes in dir for format.
 func MnemonicPath(dir string, format Format) string {
 	return filepath.Join(dir, "mnemonic."+format.String())
 }

@@ -13,14 +13,12 @@ import (
 	"github.com/slimwang/hackwalletdata/internal/vault"
 )
 
-// deviceContext is the machine facts OKX can fold into a vault's password, as captured when archiving.
 type deviceContext struct {
 	PlatformOS  string `json:"platform_os"`
 	ExtensionID string `json:"extension_id"`
 	CPUModel    string `json:"cpu_model,omitempty"`
 }
 
-// envelope is the raw vault this build records: the controller exactly as stored, and the device facts it needs.
 type envelope struct {
 	StorageKey        string          `json:"storage_key"`
 	KeyringController json.RawMessage `json:"keyring_controller"`
@@ -46,8 +44,6 @@ type parsedVault struct {
 	device      deviceContext
 }
 
-// deviceBinding is what inspect reports beside the vault layer: whether, and by which facts, the password is bound
-// to the machine the vault was collected on.
 type deviceBinding struct {
 	DeviceBound   bool     `json:"device_bound"`
 	FactorVersion int      `json:"device_factor_version,omitzero"`
@@ -101,7 +97,6 @@ func parse(raw []byte) (parsedVault, error) {
 	}, nil
 }
 
-// devicePassword is "" for a vault that is not bound to its device.
 func (v parsedVault) devicePassword() (string, error) {
 	if !v.deviceBound {
 		return "", nil

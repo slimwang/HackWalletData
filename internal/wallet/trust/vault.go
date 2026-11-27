@@ -15,21 +15,14 @@ import (
 )
 
 const (
-	// Trust Wallet 2.91.2 omitted the iteration count and derived the unlock secret with 20000. Later versions
-	// record their own count, which has since risen to 210000, so the stored value wins whenever it is present.
 	defaultPasswordIterations = 20000
 	passwordKeyBytes          = 512
-	// vaultIterations is the trust:vault PBKDF2 cost the extension used before it recorded one in keyMetadata;
-	// a vault that records its own count is driven by that instead.
-	vaultIterations = 10000
+	vaultIterations           = 10000
 )
 
-// envelope is the raw vault this build records: every Trust Wallet entry recovery reads, as stored, and whether the
-// persisted store names a passkey. The store itself stays out: it is hundreds of kilobytes of application state that
-// can carry machine identifiers, and recovery needs only that one fact from it.
 type envelope struct {
 	Entries       map[string]json.RawMessage `json:"entries"`
-	PasskeyActive *bool                      `json:"passkey_active,omitempty"` // absent when the store is missing or unreadable
+	PasskeyActive *bool                      `json:"passkey_active,omitempty"`
 }
 
 type passwordKDFJSON struct {
@@ -41,14 +34,13 @@ type parsedVault struct {
 	authentication     vault.AuthenticationMethod
 	passwordSalt       []byte
 	passwordIterations int
-	passwordParams     vault.ParamSource // where passwordIterations came from
-	cipher             passworder.Vault  // trust:vault, sealed under the unlock secret
-	vaultParams        vault.ParamSource // where the trust:vault iteration count came from
+	passwordParams     vault.ParamSource
+	cipher             passworder.Vault
+	vaultParams        vault.ParamSource
 	walletLists        map[string][]string
 	storedKeys         map[string]storedKey
 }
 
-// walletDetails is what inspect reports beside the layers: the wallet lists and the StoredKeys they name.
 type walletDetails struct {
 	WalletLists int             `json:"wallet_lists"`
 	StoredKeys  []storedKeyInfo `json:"stored_keys"`
@@ -101,8 +93,6 @@ func parse(raw []byte) (parsedVault, error) {
 	}, nil
 }
 
-// parseAuthentication tells a password wallet from one unlocked by a platform passkey, whose bridge records
-// must then be complete. The store's passkeyId is authoritative when present; otherwise the bridge decides.
 func parseAuthentication(entries map[string]json.RawMessage, passkeyActive *bool) (vault.AuthenticationMethod, error) {
 	_, hasPasskeyVault := entries[passkeyVaultKey]
 	_, hasPasskeyKDF := entries[passkeyKDFKey]
@@ -121,7 +111,6 @@ func parseAuthentication(entries map[string]json.RawMessage, passkeyActive *bool
 	}
 }
 
-// parsePasswordKDF reads the unlock secret's salt and iteration count, and whether the entry carried the count.
 func parsePasswordKDF(entries map[string]json.RawMessage) ([]byte, int, vault.ParamSource, error) {
 	raw, err := requiredEntry(entries, passwordKDFKey)
 	if err != nil {
@@ -154,8 +143,6 @@ func parseBrowserVault(entries map[string]json.RawMessage) (passworder.Vault, va
 	if err != nil {
 		return passworder.Vault{}, "", fmt.Errorf("%s: %w", vaultKey, err)
 	}
-	// Newer Trust Wallet records the trust:vault PBKDF2 cost in keyMetadata; drive the key with the recorded
-	// count, and fall back to the one the extension used before it recorded any.
 	if cipher.Iterations != 0 {
 		return cipher, vault.ParamsRecorded, nil
 	}
@@ -163,7 +150,6 @@ func parseBrowserVault(entries map[string]json.RawMessage) (passworder.Vault, va
 	return cipher, vault.ParamsAssumed, nil
 }
 
-// parseWalletLists returns each list's StoredKey IDs by list key; a bundle holds at least one list.
 func parseWalletLists(entries map[string]json.RawMessage) (map[string][]string, error) {
 	walletLists := make(map[string][]string)
 	for key, value := range entries {
@@ -189,7 +175,6 @@ func parseWalletLists(entries map[string]json.RawMessage) (map[string][]string, 
 	return walletLists, nil
 }
 
-// parseStoredKeys parses every StoredKey a wallet list names; at least one must hold a mnemonic.
 func parseStoredKeys(entries map[string]json.RawMessage, walletLists map[string][]string) (map[string]storedKey, error) {
 	storedKeys := make(map[string]storedKey)
 	hasMnemonic := false
@@ -215,8 +200,6 @@ func parseStoredKeys(entries map[string]json.RawMessage, walletLists map[string]
 	return storedKeys, nil
 }
 
-// everyWalletID returns the StoredKey IDs of all wallet lists, deduplicated and ordered by list key, so a
-// result never depends on map iteration order.
 func everyWalletID(walletLists map[string][]string) []string {
 	var ids []string
 	for _, key := range slices.Sorted(maps.Keys(walletLists)) {
@@ -245,7 +228,6 @@ func decodeHex(value string) ([]byte, error) {
 	return hex.DecodeString(strings.TrimPrefix(value, "0x"))
 }
 
-// Describe reports the unlock secret the password derives, the vault it opens, and each StoredKey, in that order.
 func (v parsedVault) Describe() vault.Description {
 	layers := []vault.Layer{
 		{

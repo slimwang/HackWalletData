@@ -1,4 +1,3 @@
-// Package coinbase reads Coinbase Wallet's vault: per-account secrets in the IndexedDB entry keyed "secrets-id".
 package coinbase
 
 import (
@@ -21,8 +20,6 @@ const (
 	Format      = "coinbase-indexeddb-secrets-v1"
 )
 
-// Extract keeps the secrets-id entry as stored, key and value both, since its keys sort by IndexedDB rules.
-// A secrets entry the parser rejects is a format change and an error, never a missing vault.
 func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	iter := db.NewIterator(nil, nil)
 	defer iter.Release()
@@ -60,7 +57,6 @@ func Extract(db *leveldb.DB) ([]jsontext.Value, []error, error) {
 	}
 }
 
-// Parse decodes a raw Coinbase Wallet vault without a password.
 func Parse(raw jsontext.Value) (vault.Encrypted, error) {
 	return parse(raw)
 }
