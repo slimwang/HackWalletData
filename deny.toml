@@ -1,0 +1,41 @@
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+]
+
+[advisories]
+ignore = []
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+exceptions = [
+    { allow = ["CC0-1.0"], crate = "bip39" },
+    { allow = ["CC0-1.0"], crate = "bitcoin_hashes" },
+    { allow = ["CC0-1.0"], crate = "hex-conservative" },
+    { allow = ["Zlib"], crate = "foldhash" },
+]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+skip = [
+    { crate = "errno@0.2", reason = "rusty-leveldb 4.0 pins errno 0.2; tempfile's rustix uses 0.3" },
+    { crate = "getrandom@0.2", reason = "rusty-leveldb 4.0 uses rand 0.8; tempfile uses a newer getrandom" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,8 @@
+[INF] archived 1 vault(s) to <tmp>/case.hwd
+Browser  Profile  Wallet    Result  Vaults  Detail
+chrome   Default  binance   absent  0       
+chrome   Default  coinbase  absent  0       
+chrome   Default  okx       absent  0       
+chrome   Default  phantom   absent  0       
+chrome   Default  trust     absent  0       
+chrome   Default  metamask  ok      1       

@@ -1,0 +1,9 @@
+[INF] archived 1 vault(s) to <tmp>/case.hwd
+Browser  Profile  Wallet    Result  Vaults  Detail
+chrome   Default  binance   absent  0       
+chrome   Default  coinbase  absent  0       
+chrome   Default  okx       error   0       Default/Local Extension Settings/mcohilncbfahbmgdjkbpemcciiolgcge: storage holds no LevelDB files
+chrome   Default  phantom   absent  0       
+chrome   Default  trust     absent  0       
+chrome   Default  metamask  ok      1       
+[WRN] 1 extraction(s) failed or partial; see the summary

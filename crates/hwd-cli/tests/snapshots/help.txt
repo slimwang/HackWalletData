@@ -1,0 +1,24 @@
+hack-wallet-data collects encrypted browser-extension wallet vaults into a
+.hwd bundle on the origin host, then inspects and recovers mnemonics from that
+bundle offline on the analyst host.
+
+For authorized security research and defensive wallet recovery only.
+
+Usage: hack-wallet-data [OPTIONS] <COMMAND>
+
+Commands:
+  archive  Collect located wallet vaults into one .hwd bundle
+  inspect  Validate a bundle and describe every vault without a password
+  restore  Recover mnemonics from a bundle offline
+  version  Print version, commit, and build information
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -v, --verbose
+          Enable debug logging
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version

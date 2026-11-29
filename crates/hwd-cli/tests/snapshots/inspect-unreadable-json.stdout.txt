@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "tool_version": "test",
+  "vaults": [
+    {
+      "id": "vault-910a38109bb427c7",
+      "wallet": "metamask",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "metamask-keyring-controller-vault-v1",
+      "authentication": "password",
+      "layers": [
+        {
+          "name": "vault",
+          "kdf": {
+            "algorithm": "pbkdf2-sha256",
+            "iterations": 1,
+            "salt_bytes": 32,
+            "key_bytes": 32,
+            "params": "recorded"
+          },
+          "cipher": {
+            "algorithm": "aes-256-gcm",
+            "nonce_bytes": 16,
+            "data_bytes": 156
+          }
+        }
+      ]
+    },
+    {
+      "id": "vault-ba967010b0f9bec3",
+      "wallet": "trust",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "trust-wallet-extension-v2",
+      "error": "parse vault envelope: missing field `entries`"
+    }
+  ]
+}

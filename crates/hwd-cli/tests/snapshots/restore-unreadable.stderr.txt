@@ -1,0 +1,3 @@
+[WRN] trust/vault-ba967010b0f9bec3 was not recovered: parse vault envelope: missing field `entries`
+[INF] wrote 1 recovered mnemonic(s) to <tmp>/out
+[WRN] recovered 1 vault(s); 1 not recovered

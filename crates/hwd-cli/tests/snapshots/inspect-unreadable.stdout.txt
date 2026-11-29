@@ -1,0 +1,3 @@
+schema v1 · 2 vault(s) · test
+vault-910a38109bb427c7  metamask  metamask-keyring-controller-vault-v1  password  [vault]
+vault-ba967010b0f9bec3  trust  trust-wallet-extension-v2  error: parse vault envelope: missing field `entries`

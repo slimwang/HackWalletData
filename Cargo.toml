@@ -1,0 +1,57 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+cast_possible_truncation = "warn"
+items_after_statements = "warn"
+needless_pass_by_value = "warn"
+
+[workspace.dependencies]
+hwd-core = { path = "crates/hwd-core" }
+hwd-wallets = { path = "crates/hwd-wallets" }
+
+aes = "0.9.4"
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+base64 = "0.23.1"
+bip39 = "3.0.0"
+clap = { version = "4.6.10", features = ["derive"] }
+csv = "1.4.0"
+ctr = "0.10.1"
+ctrlc = { version = "3.5.3", features = ["termination"] }
+hex = "0.4.3"
+jiff = { version = "1.0.3", default-features = false, features = ["std", "serde"] }
+log = "0.4.35"
+pbkdf2 = "0.13.0"
+poly1305 = "0.9.1"
+rpassword = "7.5.5"
+rusty-leveldb = "4.0.2"
+salsa20 = "0.11.0"
+scrypt = { version = "0.12.0", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+serde_json_canonicalizer = "0.4.1"
+sha2 = "0.11.2"
+sha3 = "0.12.0"
+subtle = "2.6.1"
+tabwriter = "1.4.1"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+wait-timeout = "0.2.1"
+zeroize = "1.9.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -11,7 +11,6 @@
 !.gitignore
 !.gitattributes
 !.editorconfig
-!.golangci.yml
 !justfile
 !AGENTS.md
 !CLAUDE.md
@@ -20,28 +19,24 @@
 !LICENSE
 !SECURITY.md
 !CONTRIBUTING.md
-!/internal/wallet/*/testdata/*.json
-!/internal/wallet/*/testdata/README.md
-!**/testdata/*.golden
-!*.go
-!go.mod
-!go.sum
 !*.yml
 !*.yaml
+!*.rs
+!Cargo.toml
+!/Cargo.lock
+!/rust-toolchain.toml
+!/mise.toml
+!/deny.toml
+!/rustfmt.toml
+!/clippy.toml
+!/crates/hwd-cli/tests/snapshots/*.txt
 
 # --- Re-block generated / secret / local-only artifacts (override the whitelist) ---
 
-# Compiled CLI and cross-compiled release binaries.
-/hack-wallet-data
+# Cross-compiled release binaries and build output.
 *.exe
 /dist/
-
-# Test, coverage, and profiling output.
-/coverage.out
-/coverage.html
-*.test
-*.prof
-.gocache/
+/target/
 
 # Generated files may contain encrypted wallet material or recovered secrets.
 *.hwd
@@ -54,3 +49,4 @@ recovered*.json
 
 # Design docs (RFCs) are kept local, not published to the remote.
 /rfcs/
+/rfcs2rust/

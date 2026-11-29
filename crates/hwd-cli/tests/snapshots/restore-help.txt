@@ -1,0 +1,20 @@
+Recover mnemonics from a bundle offline
+
+Usage: hack-wallet-data restore [OPTIONS] <bundle.hwd>
+
+Arguments:
+  <bundle.hwd>  Bundle written by archive
+
+Options:
+  -v, --verbose               Enable debug logging
+  -w, --wallet <WALLET>       Wallets to restore, comma-separated; every one in the bundle when omitted [possible values: binance, coinbase, metamask, okx, phantom, trust]
+  -f, --format <FORMAT>       Result file format [default: json] [possible values: json, csv]
+  -d, --dir <DIR>             Result directory [default: results]
+      --workers <N>           Parallel attempts per vault; omit to use every CPU
+      --password <PASSWORD>   One password candidate; it lands in shell history, so prefer --password-file
+      --password-file <FILE>  File of password candidates, one per line
+  -h, --help                  Print help
+
+Examples:
+  hack-wallet-data restore wallet-data.hwd --password-file passwords.txt
+  hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out

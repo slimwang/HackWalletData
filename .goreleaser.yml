@@ -9,27 +9,24 @@ dist: dist/release
 
 builds:
   - id: hack-wallet-data
-    main: ./cmd/hack-wallet-data
+    # The Rust builder cross-compiles with cargo-zigbuild (its default command).
+    builder: rust
     binary: hack-wallet-data
-    env:
-      - CGO_ENABLED=0
-    goos: [darwin, linux, windows]
-    goarch: [amd64, arm64]
-    ignore:
-      - goos: darwin
-        goarch: amd64
-      - goos: linux
-        goarch: arm64
-      - goos: windows
-        goarch: arm64
+    targets:
+      - aarch64-apple-darwin
+      - x86_64-unknown-linux-musl
+      - x86_64-pc-windows-gnu
     flags:
-      - -trimpath
-    ldflags:
-      - -s -w
-      - -X main.ldflagVersion={{.Version}}
-      - -X main.ldflagCommit={{.ShortCommit}}
-      - -X main.ldflagBuildDate={{.Date}}
-    mod_timestamp: "{{ .CommitTimestamp }}"
+      - --release
+      - -p=hwd-cli
+    env:
+      # Keeps the build machine's home directory out of the binaries, as the justfile's rustflags do.
+      - 'RUSTFLAGS=--remap-path-prefix={{ envOrDefault "CARGO_HOME" (print .Env.HOME "/.cargo") }}=/cargo --remap-path-prefix={{ envOrDefault "RUSTUP_HOME" (print .Env.HOME "/.rustup") }}=/rustup'
+      # option_env! in version.rs reads these at compile time.
+      - HWD_VERSION={{ .Version }}
+      - HWD_COMMIT={{ .ShortCommit }}
+      - HWD_BUILD_DATE={{ .Date }}
+      - 'HWD_RUSTC_VERSION={{ if index .Env "HWD_RUSTC_VERSION" }}{{ .Env.HWD_RUSTC_VERSION }}{{ end }}'
 
 archives:
   - name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"

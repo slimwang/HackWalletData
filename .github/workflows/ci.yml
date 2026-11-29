@@ -10,8 +10,7 @@ permissions:
 
 defaults:
   run:
-    # Windows runners default to pwsh, which re-tokenizes -coverprofile=coverage.out
-    # and leaves go test reading ".out" as a package path.
+    # One shell across runners so scripts behave the same on Windows.
     shell: bash
 
 concurrency:
@@ -33,30 +32,6 @@ jobs:
             1) ;;
             *) exit "$status" ;;
           esac
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.15.0
-
-  test:
-    name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Vet
-        run: go vet ./...
-      - name: Test with race detector
-        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
 
   release-config:
     name: Release config
@@ -68,27 +43,52 @@ jobs:
           version: v2.19.0
           args: check
 
-  build:
-    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+  rust-lint:
+    name: Rust lint
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - name: rustfmt
+        run: cargo fmt --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: cargo-deny
+        run: cargo deny check
+      - name: cargo-machete
+        run: cargo machete
+
+  rust-test:
+    name: Rust test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - name: Clippy (deny platform warnings; Linux covered by rust-lint)
+        if: runner.os != 'Linux'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+
+  rust-build:
+    name: Rust build (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - goos: linux
-            goarch: amd64
-          - goos: darwin
-            goarch: arm64
-          - goos: windows
-            goarch: amd64
-    env:
-      GOOS: ${{ matrix.goos }}
-      GOARCH: ${{ matrix.goarch }}
-      CGO_ENABLED: "0"
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+          - target: x86_64-pc-windows-gnu
+            runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Cross build
-        run: go build -trimpath -o /dev/null ./cmd/hack-wallet-data
+      - uses: jdx/mise-action@v5
+      - name: Cross build release target
+        run: cargo zigbuild --workspace --target ${{ matrix.target }} --locked

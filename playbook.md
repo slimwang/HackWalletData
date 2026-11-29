@@ -6,7 +6,7 @@ This playbook covers the cross-platform build, vault collection, inspection, and
 
 ## 1. Prerequisites
 
-- Go 1.27 or newer, matching `go.mod`
+- The Rust toolchain pinned in `rust-toolchain.toml` (run `mise install`), with `zig` and `cargo-zigbuild` for `just build-all`
 - [`just`](https://github.com/casey/just)
 - A macOS ARM64 demo environment
 - A password dictionary with one candidate password per line, kept outside the repository so no demo password is ever committed; the commands below read its path from `PASSWORDS`, for example `export PASSWORDS=~/hwd-lab/passwordsDict.txt`

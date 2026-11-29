@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "tool_version": "dev",
+  "vaults": [
+    {
+      "id": "vault-910a38109bb427c7",
+      "wallet": "metamask",
+      "browser": "chrome",
+      "profile": "Default",
+      "format": "metamask-keyring-controller-vault-v1",
+      "authentication": "password",
+      "layers": [
+        {
+          "name": "vault",
+          "kdf": {
+            "algorithm": "pbkdf2-sha256",
+            "iterations": 1,
+            "salt_bytes": 32,
+            "key_bytes": 32,
+            "params": "recorded"
+          },
+          "cipher": {
+            "algorithm": "aes-256-gcm",
+            "nonce_bytes": 16,
+            "data_bytes": 156
+          }
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "binance",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "coinbase",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "okx",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "phantom",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "trust",
+      "outcome": "absent",
+      "vaults": 0
+    },
+    {
+      "browser": "chrome",
+      "profile": "Default",
+      "wallet": "metamask",
+      "outcome": "ok",
+      "vaults": 1
+    }
+  ]
+}

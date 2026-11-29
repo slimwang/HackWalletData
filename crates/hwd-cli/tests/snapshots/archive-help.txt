@@ -1,0 +1,15 @@
+Collect located wallet vaults into one .hwd bundle
+
+Usage: hack-wallet-data archive [OPTIONS]
+
+Options:
+  -b, --browser <BROWSER>   Browser to read; every supported one when omitted [possible values: chrome]
+  -v, --verbose             Enable debug logging
+  -p, --profile-path <DIR>  User data dir, or a profile dir from chrome://version
+  -w, --wallet <WALLET>     Wallets to collect, comma-separated; every supported one when omitted [possible values: binance, coinbase, metamask, okx, phantom, trust]
+  -o, --output <FILE>       Bundle path; an existing file is never overwritten [default: wallet-data.hwd]
+  -h, --help                Print help
+
+Examples:
+  hack-wallet-data archive
+  hack-wallet-data archive -b chrome -p /path/to/user-data-dir -o case.hwd

@@ -1,0 +1,15 @@
+Validate a bundle and describe every vault without a password
+
+Usage: hack-wallet-data inspect [OPTIONS] <bundle.hwd>
+
+Arguments:
+  <bundle.hwd>  Bundle written by archive
+
+Options:
+      --json     Print the report as JSON instead of a table
+  -v, --verbose  Enable debug logging
+  -h, --help     Print help
+
+Examples:
+  hack-wallet-data inspect wallet-data.hwd
+  hack-wallet-data inspect wallet-data.hwd --json

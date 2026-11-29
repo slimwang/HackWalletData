@@ -1,54 +1,52 @@
-binary := "hack-wallet-data"
-pkg    := "./cmd/hack-wallet-data"
-
-# Version stamp injected via -ldflags: tag/describe, short commit, UTC date.
-version   := `git describe --tags --always --dirty 2>/dev/null || echo dev`
-commit    := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
-buildDate := `date -u +%Y-%m-%dT%H:%M:%SZ`
-ldflags   := "-s -w -X main.ldflagVersion=" + version + " -X main.ldflagCommit=" + commit + " -X main.ldflagBuildDate=" + buildDate
+# Version stamp, read at compile time by option_env! in version.rs.
+version    := `git describe --tags --always --dirty 2>/dev/null || echo dev`
+commit     := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
+buildDate  := `date -u +%Y-%m-%dT%H:%M:%SZ`
+rustc      := `rustc --version 2>/dev/null | cut -d' ' -f2`
+stamp      := "HWD_VERSION=" + version + " HWD_COMMIT=" + commit + " HWD_BUILD_DATE=" + buildDate + " HWD_RUSTC_VERSION=" + rustc
+cargoHome  := env("CARGO_HOME", home_directory() / ".cargo")
+rustupHome := env("RUSTUP_HOME", home_directory() / ".rustup")
+rustflags  := "--remap-path-prefix=" + cargoHome + "=/cargo --remap-path-prefix=" + rustupHome + "=/rustup"
+targets    := "aarch64-apple-darwin x86_64-unknown-linux-musl x86_64-pc-windows-gnu"
 
 # List available recipes.
 default:
     @just --list
 
-# Format code (gofumpt + goimports via golangci-lint).
+# Format the code.
 fmt:
-    golangci-lint fmt
+    cargo fmt
 
-# Verify formatting without writing changes.
+# Check formatting.
 fmt-check:
-    golangci-lint fmt --diff
+    cargo fmt --check
 
-# Run linters.
+# Lint with warnings denied.
 lint:
-    golangci-lint run
+    cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# Auto-fix lint issues where possible.
+# Apply clippy's automatic fixes.
 lint-fix:
-    golangci-lint run --fix
+    cargo clippy --fix --workspace --all-targets --allow-dirty
 
-# Run go vet.
-vet:
-    go vet ./...
-
-# Run tests.
+# Run the tests.
 test:
-    go test ./...
+    cargo test --workspace --locked
 
-# Run tests with the race detector and coverage.
-test-race:
-    go test -race -covermode=atomic -coverprofile=coverage.out ./...
+# Rewrite the CLI output snapshots after an intended output change; review the diff.
+update-snapshots:
+    UPDATE_SNAPSHOTS=1 cargo test -p hwd-cli --test pipeline --locked
 
-# Open an HTML coverage report.
-cover: test-race
-    go tool cover -html=coverage.out -o coverage.html
+# Everything CI checks before a push.
+verify: fmt-check lint test english deny machete
 
-# Tidy module dependencies.
-tidy:
-    go mod tidy
+# Fail when a crate declares a dependency it never uses.
+machete:
+    cargo machete
 
-# Core local gate: format check, lint, vet, race tests, and the English-only check.
-verify: fmt-check lint vet test-race english
+# Check dependency advisories, bans, licenses, and sources.
+deny:
+    cargo deny check
 
 # Fail when a tracked file holds Chinese text; the repository is English-only.
 english:
@@ -60,27 +58,28 @@ english:
         *) exit 2 ;;
     esac
 
-# Build the CLI.
+# Build the release binary to target/release/.
 build:
-    go build -trimpath -ldflags "{{ldflags}}" -o {{binary}} {{pkg}}
+    {{stamp}} RUSTFLAGS="{{rustflags}}" cargo build -p hwd-cli --release --locked
 
-# Build macOS, Windows, and Linux release binaries into dist/.
+# Cross-build the three release targets.
 build-all:
-    mkdir -p dist
-    GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-darwin-arm64 {{pkg}}
-    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-windows-amd64.exe {{pkg}}
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "{{ldflags}}" -o dist/{{binary}}-linux-amd64 {{pkg}}
+    #!/usr/bin/env sh
+    set -eu
+    for target in {{targets}}; do
+        {{stamp}} RUSTFLAGS="{{rustflags}}" cargo zigbuild -p hwd-cli --release --target "$target"
+    done
 
-# Build release archives and checksums into dist/release/ from the current commit, as the Release workflow does.
+# Build release archives and checksums into dist/release/ from the current commit.
 snapshot:
-    goreleaser release --snapshot --clean
+    HWD_RUSTC_VERSION="{{rustc}}" goreleaser release --snapshot --clean
 
-# Install pinned developer tooling.
+# Install the pinned toolchain and tools (mise reads rust-toolchain.toml and mise.toml).
 install-tools:
-    go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-    go install github.com/goreleaser/goreleaser/v2@v2.19.0
+    mise install
 
-# Remove generated binaries, bundles, and coverage output.
+# Remove generated bundles and build output.
 clean:
-    rm -f -- ./hack-wallet-data ./wallet-data.hwd ./coverage.out ./coverage.html
+    rm -f -- ./wallet-data.hwd
     rm -rf -- ./dist
+    cargo clean

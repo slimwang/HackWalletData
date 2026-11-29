@@ -1,0 +1,25 @@
+[package]
+name = "hwd-core"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aes-gcm.workspace = true
+base64.workspace = true
+bip39.workspace = true
+jiff.workspace = true
+log.workspace = true
+pbkdf2.workspace = true
+rusty-leveldb.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_json_canonicalizer.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true

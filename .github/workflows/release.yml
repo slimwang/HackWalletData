@@ -1,6 +1,18 @@
 name: Release
+run-name: ${{ inputs.mode == 'release' && format('Release {0}', inputs.tag) || 'Release snapshot' }}
 
 on:
+  # A snapshot whenever an input to the release build changes, so the release path is not first run at a tag.
+  push:
+    branches: [main, v2]
+    paths:
+      - .github/workflows/release.yml
+      - .goreleaser.yml
+      - Cargo.lock
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - mise.toml
+      - rust-toolchain.toml
   workflow_dispatch:
     inputs:
       mode:
@@ -25,7 +37,8 @@ permissions:
 
 jobs:
   goreleaser:
-    runs-on: ubuntu-latest
+    # The darwin target links Foundation and libobjc (objc2, through ctrlc); only macOS has their SDK.
+    runs-on: macos-latest
     steps:
       - name: Validate inputs
         if: inputs.mode == 'release' && inputs.tag == ''
@@ -37,11 +50,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: jdx/mise-action@v5
+
+      - name: Record rustc version
+        run: echo "HWD_RUSTC_VERSION=$(rustc --version)" >> "$GITHUB_ENV"
 
       - name: Create and push tag
+        id: tag
         if: inputs.mode == 'release'
         env:
           TAG: ${{ inputs.tag }}
@@ -52,9 +67,10 @@ jobs:
           fi
           git tag -- "$TAG"
           git push origin -- "$TAG"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Run GoReleaser (snapshot)
-        if: inputs.mode == 'snapshot'
+        if: inputs.mode != 'release'
         uses: goreleaser/goreleaser-action@v7
         with:
           version: v2.19.0
@@ -70,9 +86,22 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload snapshot artifacts
-        if: inputs.mode == 'snapshot'
+        if: inputs.mode != 'release'
         uses: actions/upload-artifact@v7
         with:
           name: snapshot
           path: dist/release/
           retention-days: 7
+
+      # Only a tag this run pushed: a run that stopped at the tag check must not delete a released tag.
+      - name: Remove the tag and release of a failed run
+        if: failure() && steps.tag.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          else
+            git push --delete origin "refs/tags/$TAG"
+          fi

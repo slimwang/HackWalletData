@@ -1,11 +1,4 @@
 * text=auto eol=lf
 
-*.go   text eol=lf
-go.mod text eol=lf
-go.sum text eol=lf
-
 *.exe binary
 *.hwd binary
-
-# Goldens are compared byte for byte, so git must never rewrite their line endings.
-*.golden -text

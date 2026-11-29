@@ -1,0 +1,2 @@
+schema v1 · 1 vault(s) · dev
+vault-910a38109bb427c7  metamask  metamask-keyring-controller-vault-v1  password  [vault]

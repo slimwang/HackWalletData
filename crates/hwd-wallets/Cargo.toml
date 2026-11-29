@@ -1,0 +1,35 @@
+[package]
+name = "hwd-wallets"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hwd-core.workspace = true
+
+aes.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+bip39.workspace = true
+ctr.workspace = true
+hex.workspace = true
+pbkdf2.workspace = true
+poly1305.workspace = true
+salsa20.workspace = true
+scrypt.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+wait-timeout.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+rusty-leveldb.workspace = true
+tempfile.workspace = true
