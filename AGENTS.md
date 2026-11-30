@@ -8,6 +8,7 @@ Repository-specific instructions for coding agents. Use HackWalletData only for 
 - The workspace is three crates: `hwd-core` (bundle, storage, crypto, recovery), `hwd-wallets` (one module per wallet), and `hwd-cli` (the `hack-wallet-data` binary and its app layer).
 - CLI concerns — argument parsing, password files, result export — stay in `hwd-cli`; `hwd-core` and `hwd-wallets` do not depend on clap.
 - `README.md` defines supported behavior; keep it aligned with user-visible changes.
+- `playbook.md` is the end-to-end lab procedure, from wallet setup to verified recovery; keep its commands and expected output aligned with the CLI.
 
 ## Toolchain and verification
 
@@ -20,7 +21,7 @@ Repository-specific instructions for coding agents. Use HackWalletData only for 
 
 - Treat browser profiles, `.hwd` bundles, passwords, and recovered wallet material as sensitive.
 - Read browser source data without modifying the browser profile.
-- Never put passwords or recovered mnemonics in logs, diagnostics, commits, or documentation.
+- Never put passwords or recovered mnemonics in logs, diagnostics, commits, or documentation. The one exception is the lab vector in `playbook.md`: the mnemonic and six passwords of the zero-value lab wallets, published there on purpose. Never add any other phrase or password to documentation, and never fund the lab wallets.
 - Never commit real wallet data, `*.hwd`, `recovered*.json`, or real credentials. Tests must use synthetic or deliberately public zero-value data.
 
 ## Code and repository workflow
