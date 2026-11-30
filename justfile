@@ -70,6 +70,21 @@ build-all:
         {{stamp}} RUSTFLAGS="{{rustflags}}" cargo zigbuild -p hwd-cli --release --target "$target"
     done
 
+# Cross-build and copy the release binaries into dist/.
+build-dist:
+    #!/usr/bin/env sh
+    set -eu
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-target}}"
+    just build-all
+    mkdir -p dist
+    for target in {{targets}}; do
+        suffix=
+        case "$target" in
+            *-windows-*) suffix=.exe ;;
+        esac
+        cp -- "$CARGO_TARGET_DIR/$target/release/hack-wallet-data$suffix" "dist/hack-wallet-data-$target$suffix"
+    done
+
 # Build release archives and checksums into dist/release/ from the current commit.
 snapshot:
     HWD_RUSTC_VERSION="{{rustc}}" goreleaser release --snapshot --clean

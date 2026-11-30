@@ -4,7 +4,7 @@ version: 2
 
 project_name: hack-wallet-data
 
-# A subdirectory, so `--clean` never removes what `just build-all` wrote to dist/.
+# A subdirectory, so `--clean` never removes the binaries from `just build-dist`.
 dist: dist/release
 
 builds:

@@ -171,9 +171,12 @@ Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-d
 ## Development
 
 ```console
-just verify   # format check, lint, vet, and race tests — the local gate
-just build-all
+just verify      # local CI checks
+just build-all   # cross-build the three release targets
+just build-dist  # cross-build and copy binaries to dist/hack-wallet-data-<target>[.exe]
 ```
+
+Run the cross-build recipes on macOS with its SDK installed. `just build-dist` leaves any release archives in `dist/release/` untouched.
 
 ## Limitations (v0.1)
 
