@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use crate::app::export::{self, Format, RecoveredMnemonic};
 use hwd_core::CancelToken;
+use hwd_core::Password;
 use hwd_core::bundle::{Bundle, Record};
-use hwd_core::recovery;
-use hwd_core::{Password, Phrase};
+use hwd_core::recovery::{self, Recovered};
 use hwd_wallets::Wallet;
 
 use crate::app::{Error, LoadedRecord, VaultError};
@@ -37,15 +37,15 @@ impl RestoreSummary {
     pub fn recovered(&self) -> usize {
         self.vaults
             .iter()
-            .filter(|vault| vault.phrases.is_ok())
+            .filter(|vault| vault.recovery.is_ok())
             .count()
     }
 
     pub fn mnemonics(&self) -> usize {
         self.vaults
             .iter()
-            .filter_map(|vault| vault.phrases.as_ref().ok())
-            .map(Vec::len)
+            .filter_map(|vault| vault.recovery.as_ref().ok())
+            .map(|recovered| recovered.phrases.len())
             .sum()
     }
 }
@@ -54,7 +54,7 @@ impl RestoreSummary {
 pub struct RestoredVault {
     pub record: Record,
     pub wallet: Option<Wallet>,
-    pub phrases: Result<Vec<Phrase>, VaultError>,
+    pub recovery: Result<Recovered, VaultError>,
 }
 
 #[derive(Debug)]
@@ -63,13 +63,15 @@ pub struct RestoreReport {
     pub result: Result<(), Error>,
 }
 
+/// Reports each successful recovery before trying the next vault or writing the export.
 pub fn restore(
     cancel: &CancelToken,
     options: &RestoreOptions,
     candidates: &[Password],
+    on_recovered: impl FnMut(&Record, &Recovered),
 ) -> RestoreReport {
     let mut summary = RestoreSummary::default();
-    let result = restore_into(cancel, options, candidates, &mut summary);
+    let result = restore_into(cancel, options, candidates, &mut summary, on_recovered);
     RestoreReport { summary, result }
 }
 
@@ -78,6 +80,7 @@ fn restore_into(
     options: &RestoreOptions,
     candidates: &[Password],
     summary: &mut RestoreSummary,
+    mut on_recovered: impl FnMut(&Record, &Recovered),
 ) -> Result<(), Error> {
     let bundle = Bundle::read(&options.bundle_path)?;
     let present = wallet_names(bundle.vaults());
@@ -86,14 +89,18 @@ fn restore_into(
         return Err(Error::NoSelectedVault(present));
     }
     for loaded in records {
-        let phrases = restore_vault(cancel, &loaded, candidates, options.workers);
+        let recovery = restore_vault(cancel, &loaded, candidates, options.workers);
         cancel.check()?;
+        if let Ok(recovered) = &recovery {
+            on_recovered(&loaded.record, recovered);
+        }
         summary.vaults.push(RestoredVault {
             record: loaded.record,
             wallet: loaded.wallet,
-            phrases,
+            recovery,
         });
     }
+    cancel.check()?;
     let rows = mnemonic_rows(&summary.vaults);
     if rows.is_empty() {
         return Err(Error::NothingRecovered);
@@ -107,12 +114,9 @@ fn restore_vault(
     loaded: &LoadedRecord,
     candidates: &[Password],
     workers: Option<NonZeroUsize>,
-) -> Result<Vec<Phrase>, VaultError> {
+) -> Result<Recovered, VaultError> {
     let sealed = loaded.decode()?;
-    match recovery::unlock(cancel, &*sealed, candidates, workers)? {
-        Some(recovered) => Ok(recovered.phrases),
-        None => Err(VaultError::NoCandidateMatched),
-    }
+    recovery::unlock(cancel, &*sealed, candidates, workers)?.ok_or(VaultError::NoCandidateMatched)
 }
 
 fn select_records(records: Vec<Record>, wallets: &[Wallet]) -> Vec<LoadedRecord> {
@@ -137,19 +141,17 @@ fn wallet_names(records: &[Record]) -> String {
     names.join(", ")
 }
 
-fn mnemonic_rows(vaults: &[RestoredVault]) -> Vec<RecoveredMnemonic> {
+fn mnemonic_rows(vaults: &[RestoredVault]) -> Vec<RecoveredMnemonic<'_>> {
     let mut rows = Vec::new();
     for vault in vaults {
-        let Ok(phrases) = &vault.phrases else {
+        let Ok(recovered) = &vault.recovery else {
             continue;
         };
-        for phrase in phrases {
+        for phrase in &recovered.phrases {
             rows.push(RecoveredMnemonic {
-                vault_id: vault.record.id(),
-                wallet: vault.record.wallet().to_owned(),
-                browser: vault.record.browser().to_owned(),
-                profile: vault.record.profile().to_owned(),
-                phrase: phrase.clone(),
+                record: &vault.record,
+                password: &recovered.password,
+                phrase,
             });
         }
     }
@@ -212,6 +214,7 @@ mod tests {
             &CancelToken::default(),
             &options(bundle, out, vec![Wallet::Phantom], Format::Json),
             &candidate(TEST_PASSWORD),
+            |_, _| panic!("no vault was selected"),
         );
         assert!(
             matches!(report.result, Err(Error::NoSelectedVault(_))),
@@ -229,6 +232,7 @@ mod tests {
             &CancelToken::default(),
             &options(bundle, out, vec![Wallet::Metamask], Format::Json),
             &candidate("wrong"),
+            |_, _| panic!("no candidate matched"),
         );
         assert!(
             matches!(report.result, Err(Error::NothingRecovered)),
@@ -244,25 +248,36 @@ mod tests {
     }
 
     #[test]
-    fn restore_writes_the_recovered_mnemonic_as_json() {
+    fn restore_reports_the_match_before_writing_json() {
         let temp = tempfile::tempdir().unwrap();
         let bundle = write_bundle(temp.path());
         let out = temp.path().join("out");
+        let json_path = export::mnemonic_path(&out, Format::Json);
+        let mut notified = 0;
         let report = restore(
             &CancelToken::default(),
-            &options(bundle, out.clone(), vec![Wallet::Metamask], Format::Json),
+            &options(bundle, out, vec![Wallet::Metamask], Format::Json),
             &candidate(TEST_PASSWORD),
+            |record, recovered| {
+                assert_eq!(record.wallet(), "metamask");
+                assert_eq!(recovered.password.as_str(), TEST_PASSWORD);
+                assert_eq!(recovered.phrases[0].as_str(), TEST_PHRASE);
+                assert!(!json_path.exists(), "notification must precede export");
+                notified += 1;
+            },
         );
         assert!(report.result.is_ok(), "{:?}", report.result);
+        assert_eq!(notified, 1);
         assert_eq!(report.summary.recovered(), 1);
         assert_eq!(report.summary.mnemonics(), 1);
 
-        let text = std::fs::read_to_string(export::mnemonic_path(&out, Format::Json)).unwrap();
+        let text = std::fs::read_to_string(json_path).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed[0]["wallet"], "metamask");
         assert_eq!(parsed[0]["browser"], "chrome");
         assert_eq!(parsed[0]["profile"], "Default");
         assert_eq!(parsed[0]["mnemonic"], TEST_PHRASE);
+        assert_eq!(parsed[0]["password"], TEST_PASSWORD);
     }
 
     #[test]
@@ -274,6 +289,7 @@ mod tests {
             &CancelToken::default(),
             &options(bundle, out.clone(), vec![Wallet::Metamask], Format::Csv),
             &candidate(TEST_PASSWORD),
+            |_, _| {},
         );
         assert!(report.result.is_ok(), "{:?}", report.result);
 

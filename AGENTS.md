@@ -15,7 +15,7 @@ Repository-specific instructions for coding agents. Use HackWalletData only for 
 - Use the Rust toolchain pinned in `rust-toolchain.toml` (install it and the tools with `mise install`), and keep versions synchronized across `rust-toolchain.toml`, `mise.toml`, `justfile`, and CI.
 - Use the `just` recipes for routine work. Run `just fmt` while iterating and `just verify` before handoff or push.
 - Run `just build-all` when a change affects platform-specific or release behavior, and `just snapshot` when it changes `.goreleaser.yml`.
-- `crates/hwd-cli/tests/pipeline.rs` runs the binary end to end over a fake Chrome profile, pins `--help` and command output in `tests/snapshots/`, and asserts `restore` never prints a mnemonic or password. After an intended output change, run `just update-snapshots` and review the diff; never regenerate snapshots to silence an unexpected one.
+- `crates/hwd-cli/tests/pipeline.rs` runs the binary end to end over a fake Chrome profile, pins `--help` and command output in `tests/snapshots/`, and checks that `restore` emits matched passwords and mnemonics only in its intended results, never in diagnostics. After an intended output change, run `just update-snapshots` and review the diff; never regenerate snapshots to silence an unexpected one.
 
 ## Safety
 

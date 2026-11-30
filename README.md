@@ -18,7 +18,7 @@ Chrome profiles ── archive ──▶ case.hwd ──┬── inspect ──
 
 - `archive` reads the browser on the origin host and writes one `.hwd` bundle. It never modifies the browser profile, and Chrome may stay open: its storage is copied to a private temp dir before anything reads it.
 - `inspect` validates the bundle and describes every vault, without a password.
-- `restore` tries candidate passwords against each vault and writes the mnemonics it recovers. The passwords never leave the host that runs it.
+- `restore` tries candidate passwords against each vault offline. It prints each match as it recovers it and saves the results locally.
 
 ## Supported
 
@@ -85,10 +85,15 @@ vault-…  trust  trust-wallet-extension-v2  password  [unlock_secret, vault, st
 
 ```console
 $ hack-wallet-data restore case.hwd --password-file passwords.txt
+binance/vault-…
+  Password: "<matched password>"
+  Mnemonic: <recovered phrase>
+…
 [INF] wrote 6 recovered mnemonic(s) to results
+[INF] restore summary: 6 vault(s) recovered; 0 failed
 ```
 
-`results/mnemonic.json` gets one entry per recovered vault and is readable by its owner only; the password that matched is never written:
+`results/mnemonic.json` gets one entry per recovered mnemonic, including the matched password. On Unix the file is readable by its owner only:
 
 ```json
 [
@@ -97,12 +102,13 @@ $ hack-wallet-data restore case.hwd --password-file passwords.txt
         "wallet": "binance",
         "browser": "chrome",
         "profile": "Default",
-        "mnemonic": "<recovered phrase>"
+        "mnemonic": "<recovered phrase>",
+        "password": "<matched password>"
     }
 ]
 ```
 
-This output comes from a lab Chrome profile that holds all six wallets; vault IDs are shortened. **For the complete tutorial, from installing the wallets, importing a test mnemonic, and setting passwords to recovering and verifying the phrase, follow the [lab playbook](playbook.md).**
+This example uses a lab Chrome profile that holds all six wallets; vault IDs and secrets are replaced with placeholders. **For the complete tutorial, from installing the wallets, importing a test mnemonic, and setting passwords to recovering and verifying the phrase, follow the [lab playbook](playbook.md).**
 
 ## Commands
 
@@ -134,7 +140,11 @@ Without `-p`, `archive` reads every profile of the installed Chrome: `~/Library/
 | `-d, --dir` | `results` | Result directory; an existing `mnemonic.json` or `mnemonic.csv` is refused up front |
 | `--workers` | every CPU | Parallel attempts per vault |
 
-With neither password flag, `restore` prompts on an interactive terminal. A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt over 1 GiB or 2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine. When no candidate opens a vault, `restore` names the possible causes: the password is missing from the list, the wallet changed a key-derivation parameter this build does not follow, or, for OKX, the profile was archived on another machine.
+With neither password flag, `restore` prompts on an interactive terminal. For each recovered vault, it immediately prints the matched password (quoted and escaped) and any recovered mnemonics to stdout. Stderr shows the final counts of recovered and failed vaults. JSON includes the exact matched password; CSV omits it.
+
+**Keep stdout and result files private.** They contain plaintext wallet secrets. To save the results without displaying secrets, append `> /dev/null` (macOS/Linux) or `> $null` (PowerShell). The summary still appears on stderr.
+
+A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt over 1 GiB or 2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine. When no candidate opens a vault, `restore` names the possible causes: the password is missing from the list, the wallet changed a key-derivation parameter this build does not follow, or, for OKX, the profile was archived on another machine.
 
 ### Exit codes
 
@@ -173,7 +183,7 @@ just build      # release binary for this host
 | `just snapshot` | Release archives and `checksums.txt` in `dist/release/`, built as the Release workflow builds them |
 | `just clean` | Remove `dist/`, `./wallet-data.hwd`, and the cargo build output |
 
-The end-to-end tests pin `--help` and command output in `crates/hwd-cli/tests/snapshots/` and assert that `restore` never prints a mnemonic or password. They use synthetic vaults only; real wallets are checked by the [lab playbook](playbook.md). Run `just build-all`, `just build-dist`, and `just snapshot` on macOS: the macOS target links Apple frameworks whose SDK only macOS ships.
+The end-to-end tests pin `--help` and command output in `crates/hwd-cli/tests/snapshots/` and check that `restore` includes recovered secrets in stdout and JSON but not in diagnostics. They use synthetic vaults only; real wallets are checked by the [lab playbook](playbook.md). Run `just build-all`, `just build-dist`, and `just snapshot` on macOS: the macOS target links Apple frameworks whose SDK only macOS ships.
 
 CI runs the same lint gate, the tests on Linux, macOS, and Windows, and a cross-build of every release target. The Release workflow builds the archives on macOS: a snapshot whenever a release input changes, and a release when dispatched with a tag.
 

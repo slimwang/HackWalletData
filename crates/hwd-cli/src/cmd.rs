@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fmt;
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,6 +10,8 @@ use clap::{Args, Parser, Subcommand};
 use hwd_core::CancelToken;
 use hwd_core::Password;
 use hwd_core::browser::Browser;
+use hwd_core::bundle::Record;
+use hwd_core::recovery::Recovered;
 use hwd_wallets::Wallet;
 
 use crate::app::export::Format;
@@ -31,7 +33,9 @@ const INSPECT_EXAMPLES: &str = "Examples:\n  \
     hack-wallet-data inspect wallet-data.hwd\n  \
     hack-wallet-data inspect wallet-data.hwd --json";
 
-const RESTORE_EXAMPLES: &str = "Examples:\n  \
+const RESTORE_FOOTER: &str = "Successful recovery prints passwords and mnemonics to stdout.\n\
+    Keep stdout and result files private.\n\n\
+    Examples:\n  \
     hack-wallet-data restore wallet-data.hwd --password-file passwords.txt\n  \
     hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out";
 
@@ -65,7 +69,7 @@ enum Command {
     Inspect(InspectArgs),
 
     /// Recover mnemonics from a bundle offline
-    #[command(after_help = RESTORE_EXAMPLES)]
+    #[command(after_help = RESTORE_FOOTER)]
     Restore(RestoreArgs),
 
     /// Print version, commit, and build information
@@ -298,8 +302,6 @@ struct SummaryTable<'a>(&'a [hwd_core::bundle::SummaryRow]);
 
 impl fmt::Display for SummaryTable<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use std::io::Write as _;
-
         let mut table = tabwriter::TabWriter::new(Vec::new()).minwidth(0).padding(2);
         writeln!(table, "Browser\tProfile\tWallet\tResult\tVaults\tDetail")
             .map_err(|_| fmt::Error)?;
@@ -459,25 +461,51 @@ fn restore(
 ) -> Result<Status, app::Error> {
     options.validate()?;
     let candidates = passwords.resolve()?;
-    let report = app::restore(cancel, options, &candidates);
-    report_restore_failures(&report.summary);
-    report.result?;
+    let mut stdout_error = None;
+    let report = app::restore(cancel, options, &candidates, |record, recovered| {
+        if stdout_error.is_none() {
+            stdout_error = print_recovered(record, recovered).err();
+        }
+    });
     let summary = &report.summary;
-    log::info!(
-        "wrote {} recovered mnemonic(s) to {}",
-        summary.mnemonics(),
-        options.output_dir.display()
-    );
-    let failed = summary.vaults.len() - summary.recovered();
-    Ok(if failed > 0 {
-        log::warn!(
-            "recovered {} vault(s); {failed} not recovered",
-            summary.recovered()
+    report_restore_failures(summary);
+    if let Some(error) = &stdout_error {
+        log::warn!("could not write recovered results to stdout: {error}");
+    }
+    if report.result.is_ok() {
+        log::info!(
+            "wrote {} recovered mnemonic(s) to {}",
+            summary.mnemonics(),
+            options.output_dir.display()
         );
+    }
+    let recovered = summary.recovered();
+    let failed = summary.vaults.len() - recovered;
+    if !summary.vaults.is_empty() {
+        log::info!("restore summary: {recovered} vault(s) recovered; {failed} failed");
+    }
+    report.result?;
+    Ok(if failed > 0 || stdout_error.is_some() {
         Status::Partial
     } else {
         Status::Success
     })
+}
+
+fn print_recovered(record: &Record, recovered: &Recovered) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    // Quote the password to distinguish surrounding spaces and escape control characters.
+    writeln!(
+        out,
+        "{}/{}\n  Password: {:?}",
+        record.wallet(),
+        record.id(),
+        recovered.password.as_str()
+    )?;
+    for phrase in &recovered.phrases {
+        writeln!(out, "  Mnemonic: {}", phrase.as_str())?;
+    }
+    out.flush()
 }
 
 impl PasswordSource {
@@ -502,7 +530,7 @@ impl PasswordSource {
 
 fn report_restore_failures(summary: &app::RestoreSummary) {
     for restored in &summary.vaults {
-        let Err(error) = &restored.phrases else {
+        let Err(error) = &restored.recovery else {
             continue;
         };
         let record = &restored.record;

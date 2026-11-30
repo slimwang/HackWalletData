@@ -3,14 +3,13 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use zeroize::Zeroizing;
-
 use crate::secret::{Password, Phrase};
 use crate::vault::{Description, Kdf, KdfParams, UnlockError};
 use crate::{CancelToken, Canceled};
 
 #[derive(Debug)]
 pub struct Recovered {
+    pub password: Password,
     pub phrases: Vec<Phrase>,
 }
 
@@ -57,7 +56,7 @@ pub fn unlock<V: crate::vault::SealedVault + ?Sized>(
         .map_or_else(default_workers, NonZeroUsize::get)
         .min(candidates.len());
     let next = AtomicUsize::new(0);
-    let found: OnceLock<Result<Vec<Zeroizing<String>>, UnlockError>> = OnceLock::new();
+    let found = OnceLock::new();
 
     thread::scope(|scope| {
         for _ in 0..worker_count {
@@ -72,7 +71,10 @@ pub fn unlock<V: crate::vault::SealedVault + ?Sized>(
                     match sealed.unlock(candidate.as_str()) {
                         Err(UnlockError::Rejected) => {}
                         outcome => {
-                            let _ = found.set(outcome);
+                            let _ = found.set(outcome.map(|phrases| Recovered {
+                                password: candidate.clone(),
+                                phrases: phrases.into_iter().map(Phrase::new).collect(),
+                            }));
                             return;
                         }
                     }
@@ -82,13 +84,7 @@ pub fn unlock<V: crate::vault::SealedVault + ?Sized>(
     });
 
     cancel.check()?;
-    match found.into_inner() {
-        Some(Ok(phrases)) => Ok(Some(Recovered {
-            phrases: phrases.into_iter().map(Phrase::new).collect(),
-        })),
-        Some(Err(error)) => Err(Error::Vault(error)),
-        None => Ok(None),
-    }
+    found.into_inner().transpose().map_err(Error::Vault)
 }
 
 fn default_workers() -> usize {
@@ -144,7 +140,7 @@ fn check_scrypt(n: u32, r: u32, p: u32) -> Result<(), CostError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Password, Recovered, check_cost, unlock};
+    use super::{Error, Password, check_cost, unlock};
     use crate::CancelToken;
     use crate::vault::{
         AuthenticationMethod, Description, Kdf, KdfParams, Layer, ParamSource, SealedVault,
@@ -207,11 +203,10 @@ mod tests {
             &candidates(&["a", "b", "open", "c", "d"]),
             None,
         )
-        .unwrap();
-        assert!(
-            matches!(found, Some(Recovered { ref phrases }) if phrases[0].as_str() == "phrase"),
-            "{found:?}"
-        );
+        .unwrap()
+        .expect("a candidate matched");
+        assert_eq!(found.password.as_str(), "open");
+        assert_eq!(found.phrases[0].as_str(), "phrase");
     }
 
     #[test]

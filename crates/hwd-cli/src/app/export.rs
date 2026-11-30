@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use zeroize::Zeroizing;
 
-use hwd_core::Phrase;
-use hwd_core::bundle::VaultId;
+use hwd_core::bundle::{Record, VaultId};
+use hwd_core::{Password, Phrase};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
@@ -32,12 +32,10 @@ impl fmt::Display for Format {
 }
 
 #[derive(Debug)]
-pub struct RecoveredMnemonic {
-    pub vault_id: VaultId,
-    pub wallet: String,
-    pub browser: String,
-    pub profile: String,
-    pub phrase: Phrase,
+pub struct RecoveredMnemonic<'a> {
+    pub record: &'a Record,
+    pub password: &'a Password,
+    pub phrase: &'a Phrase,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -71,29 +69,46 @@ struct Row<'a> {
     mnemonic: &'a str,
 }
 
+#[derive(Serialize)]
+struct JsonRow<'a> {
+    #[serde(flatten)]
+    row: Row<'a>,
+    password: &'a str,
+}
+
+impl<'a> RecoveredMnemonic<'a> {
+    fn view(&self) -> Row<'a> {
+        Row {
+            vault_id: self.record.id(),
+            wallet: self.record.wallet(),
+            browser: self.record.browser(),
+            profile: self.record.profile(),
+            mnemonic: self.phrase.as_str(),
+        }
+    }
+}
+
 pub fn write_mnemonics(
     dir: &Path,
     format: Format,
-    rows: &[RecoveredMnemonic],
+    rows: &[RecoveredMnemonic<'_>],
 ) -> Result<(), Error> {
-    let views: Vec<Row<'_>> = rows
-        .iter()
-        .map(|row| Row {
-            vault_id: row.vault_id,
-            wallet: &row.wallet,
-            browser: &row.browser,
-            profile: &row.profile,
-            mnemonic: row.phrase.as_str(),
-        })
-        .collect();
-    let data = Zeroizing::new(match format {
+    let data = match format {
         Format::Json => {
-            let mut bytes = serde_json::to_vec_pretty(&views).map_err(Error::Encode)?;
+            let views: Vec<_> = rows
+                .iter()
+                .map(|row| JsonRow {
+                    row: row.view(),
+                    password: row.password.as_str(),
+                })
+                .collect();
+            let mut bytes = Zeroizing::new(Vec::new());
+            serde_json::to_writer_pretty(&mut *bytes, &views).map_err(Error::Encode)?;
             bytes.push(b'\n');
             bytes
         }
-        Format::Csv => encode_csv(&views)?,
-    });
+        Format::Csv => Zeroizing::new(encode_csv(rows)?),
+    };
     std::fs::create_dir_all(dir).map_err(|source| Error::CreateDir {
         path: dir.to_owned(),
         source,
@@ -102,10 +117,10 @@ pub fn write_mnemonics(
     Ok(())
 }
 
-fn encode_csv(rows: &[Row<'_>]) -> Result<Vec<u8>, Error> {
+fn encode_csv(rows: &[RecoveredMnemonic<'_>]) -> Result<Vec<u8>, Error> {
     let mut writer = csv::Writer::from_writer(Vec::new());
     for row in rows {
-        writer.serialize(row).map_err(Error::Csv)?;
+        writer.serialize(row.view()).map_err(Error::Csv)?;
     }
     writer
         .into_inner()
@@ -118,40 +133,65 @@ mod tests {
 
     use super::{Error, Format, RecoveredMnemonic, mnemonic_path, write_mnemonics};
     use crate::testsupport::{METAMASK_FORMAT, record};
-    use hwd_core::Phrase;
+    use hwd_core::bundle::Record;
+    use hwd_core::{Password, Phrase};
 
-    fn row(mnemonic: &str) -> RecoveredMnemonic {
-        let record = record(
-            "metamask",
-            METAMASK_FORMAT,
-            serde_json::json!({"data": "x"}),
-        );
-        RecoveredMnemonic {
-            vault_id: record.id(),
-            wallet: record.wallet().to_owned(),
-            browser: record.browser().to_owned(),
-            profile: record.profile().to_owned(),
-            phrase: Phrase::new(Zeroizing::new(mnemonic.to_owned())),
+    const PASSWORD: &str = " alpha\"beta\\gamma\t ";
+
+    struct Fixture {
+        record: Record,
+        password: Password,
+        phrase: Phrase,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Self {
+                record: record(
+                    "metamask",
+                    METAMASK_FORMAT,
+                    serde_json::json!({"data": "x"}),
+                ),
+                password: Password::new(PASSWORD.to_owned()),
+                phrase: Phrase::new(Zeroizing::new("alpha beta gamma".to_owned())),
+            }
+        }
+
+        fn row(&self) -> RecoveredMnemonic<'_> {
+            RecoveredMnemonic {
+                record: &self.record,
+                password: &self.password,
+                phrase: &self.phrase,
+            }
         }
     }
 
     #[test]
-    fn writes_mnemonics_as_json_and_refuses_to_overwrite() {
+    fn writes_mnemonics_with_passwords_as_json_and_refuses_to_overwrite() {
         let dir = tempfile::tempdir().unwrap();
-        let rows = [row("alpha beta gamma")];
+        let fixture = Fixture::new();
+        let rows = [fixture.row()];
         write_mnemonics(dir.path(), Format::Json, &rows).unwrap();
-        let text = std::fs::read_to_string(mnemonic_path(dir.path(), Format::Json)).unwrap();
+        let path = mnemonic_path(dir.path(), Format::Json);
+        let text = std::fs::read_to_string(&path).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed[0]["wallet"], "metamask");
         assert_eq!(parsed[0]["mnemonic"], "alpha beta gamma");
+        assert_eq!(parsed[0]["password"], PASSWORD);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
         let error = write_mnemonics(dir.path(), Format::Json, &rows).unwrap_err();
         assert!(matches!(error, Error::Write(_)), "{error:?}");
     }
 
     #[test]
-    fn writes_mnemonics_as_csv() {
+    fn writes_mnemonics_without_passwords_as_csv() {
         let dir = tempfile::tempdir().unwrap();
-        write_mnemonics(dir.path(), Format::Csv, &[row("alpha beta gamma")]).unwrap();
+        write_mnemonics(dir.path(), Format::Csv, &[Fixture::new().row()]).unwrap();
         let text = std::fs::read_to_string(mnemonic_path(dir.path(), Format::Csv)).unwrap();
         let mut lines = text.lines();
         assert_eq!(

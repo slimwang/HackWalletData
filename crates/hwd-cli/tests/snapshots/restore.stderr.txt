@@ -1,1 +1,2 @@
 [INF] wrote 1 recovered mnemonic(s) to <tmp>/out
+[INF] restore summary: 1 vault(s) recovered; 0 failed

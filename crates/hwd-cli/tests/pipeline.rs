@@ -15,6 +15,7 @@ use hwd_core::bundle::Bundle;
 
 const METAMASK_EXTENSION_ID: &str = "nkbihfbeogaeaoehlefnkodbefgpgknn";
 const OKX_EXTENSION_ID: &str = "mcohilncbfahbmgdjkbpemcciiolgcge";
+const WRONG_PASSWORD: &str = "decoy candidate";
 
 fn hwd<'a>(args: impl IntoIterator<Item = &'a str>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hack-wallet-data"))
@@ -92,6 +93,26 @@ fn archive(user_data: &Path, bundle: &Path) -> Output {
     ])
 }
 
+fn assert_restored_mnemonic(restored: &Output, out: &Path) {
+    let diagnostic = stderr(restored);
+    for secret in [TEST_PASSWORD, TEST_PHRASE, WRONG_PASSWORD] {
+        assert!(!diagnostic.contains(secret), "secret leaked to stderr");
+    }
+
+    let written = fs::read_to_string(out.join("mnemonic.json")).unwrap();
+    let mnemonics: Vec<serde_json::Value> = serde_json::from_str(&written).unwrap();
+    assert_eq!(mnemonics.len(), 1);
+    let row = &mnemonics[0];
+    assert_eq!(row["wallet"], "metamask");
+    assert_eq!(row["mnemonic"], TEST_PHRASE);
+    assert_eq!(row["password"], TEST_PASSWORD);
+    let vault_id = row["vault_id"].as_str().unwrap();
+    assert_eq!(
+        stdout(restored),
+        format!("metamask/{vault_id}\n  Password: {TEST_PASSWORD:?}\n  Mnemonic: {TEST_PHRASE}\n")
+    );
+}
+
 #[test]
 fn archive_inspect_and_restore_recover_the_mnemonic() {
     let root = tempfile::tempdir().unwrap();
@@ -120,15 +141,19 @@ fn archive_inspect_and_restore_recover_the_mnemonic() {
         "restore",
         arg(&bundle),
         "--password",
-        "wrong",
+        WRONG_PASSWORD,
         "-d",
         arg(&out),
     ]);
-    assert_eq!(code(&rejected), 1, "{}", stderr(&rejected));
+    let rejected_stderr = stderr(&rejected);
+    assert_eq!(code(&rejected), 1, "{rejected_stderr}");
+    assert_eq!(stdout(&rejected), "");
+    assert!(rejected_stderr.contains("restore summary: 0 vault(s) recovered; 1 failed"));
+    assert!(!rejected_stderr.contains(WRONG_PASSWORD));
     assert!(!out.join("mnemonic.json").exists());
 
     let passwords = root.path().join("passwords.txt");
-    fs::write(&passwords, format!("wrong\n{TEST_PASSWORD}\n")).unwrap();
+    fs::write(&passwords, format!("{WRONG_PASSWORD}\n{TEST_PASSWORD}\n")).unwrap();
     let restored = hwd([
         "restore",
         arg(&bundle),
@@ -136,23 +161,14 @@ fn archive_inspect_and_restore_recover_the_mnemonic() {
         arg(&passwords),
         "-d",
         arg(&out),
+        "-v",
     ]);
     assert_eq!(code(&restored), 0, "{}", stderr(&restored));
-    for text in [stdout(&restored), stderr(&restored)] {
-        assert!(!text.contains(TEST_PHRASE), "restore printed the mnemonic");
-        assert!(
-            !text.contains(TEST_PASSWORD),
-            "restore printed the password"
-        );
-    }
+    assert_restored_mnemonic(&restored, &out);
     assert_snapshot(
         "restore.stderr.txt",
         &scrub(&stderr(&restored), root.path()),
     );
-    let written = fs::read_to_string(out.join("mnemonic.json")).unwrap();
-    let mnemonics: serde_json::Value = serde_json::from_str(&written).unwrap();
-    assert_eq!(mnemonics[0]["wallet"], "metamask");
-    assert_eq!(mnemonics[0]["mnemonic"], TEST_PHRASE);
 }
 
 #[test]
@@ -251,13 +267,7 @@ fn inspect_and_restore_say_why_a_record_cannot_be_read() {
         arg(&out),
     ]);
     assert_eq!(code(&restored), 3, "{}", stderr(&restored));
-    for text in [stdout(&restored), stderr(&restored)] {
-        assert!(!text.contains(TEST_PHRASE), "restore printed the mnemonic");
-        assert!(
-            !text.contains(TEST_PASSWORD),
-            "restore printed the password"
-        );
-    }
+    assert_restored_mnemonic(&restored, &out);
     assert_snapshot(
         "restore-unreadable.stderr.txt",
         &scrub(&stderr(&restored), root.path()),

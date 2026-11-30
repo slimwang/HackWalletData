@@ -15,6 +15,9 @@ Options:
       --password-file <FILE>  File of password candidates, one per line
   -h, --help                  Print help
 
+Successful recovery prints passwords and mnemonics to stdout.
+Keep stdout and result files private.
+
 Examples:
   hack-wallet-data restore wallet-data.hwd --password-file passwords.txt
   hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out

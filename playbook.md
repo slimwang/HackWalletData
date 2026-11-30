@@ -120,7 +120,7 @@ chmod 600 "$PASSWORDS"
 
 The dictionary holds one candidate per line, used exactly as written: spaces and case count, blank lines and repeats are skipped, and Windows line endings are fine. `restore` tries every candidate against every vault, so order does not matter, and each extra decoy costs one more key derivation per vault.
 
-To run the lab with a phrase of your own instead, generate one that will never hold funds, keep it and your passwords outside the repository, and use the comparison in step 10 that never prints the phrase.
+To run the lab with a phrase of your own instead, generate one that will never hold funds and keep it and your passwords outside the repository. Suppress stdout in step 9 and use the comparison in step 10 that does not print the phrase.
 
 ## 6. Import the lab mnemonic into all six wallets
 
@@ -212,13 +212,20 @@ All six must read `password`. `"$HWD" inspect lab.hwd --json` adds each layer's 
 "$HWD" restore lab.hwd --password-file "$PASSWORDS"
 ```
 
-Expected output, with exit code 0:
+Each successful recovery prints the matched password and mnemonic to stdout immediately. Expect six such blocks and a summary on stderr, with exit code 0. The secrets below are placeholders:
 
 ```text
+binance/vault-…
+  Password: "<matched password>"
+  Mnemonic: <recovered phrase>
+…
 [INF] wrote 6 recovered mnemonic(s) to results
+[INF] restore summary: 6 vault(s) recovered; 0 failed
 ```
 
-`results/mnemonic.json` is created readable by its owner only, with one entry per vault: its ID, wallet, browser, profile, and the phrase in plain text. The matched password is never written. `-f csv` writes `mnemonic.csv` instead, and `-d` picks another directory.
+`results/mnemonic.json` has one entry per recovered phrase: vault ID, wallet, browser, profile, mnemonic, and matched password. The file is owner-only on Unix. `-f csv` writes `mnemonic.csv` without the password field, and `-d` picks another directory.
+
+Keep stdout and the result file private. If using your own test values, append `> /dev/null` (or `> $null` in PowerShell) to suppress the plaintext stdout while keeping the result file and stderr summary.
 
 ## 10. Verify the result
 
@@ -234,7 +241,7 @@ binance coinbase metamask okx phantom trust
 lizard cigar ski okay survey fame ticket camera raven answer tragic legend
 ```
 
-The lab mnemonic is public, so printing it is harmless. With a phrase of your own, keep it alone on one line in `$LAB/mnemonic.txt` and compare without printing it, so it never reaches the screen, a recording, or the scrollback:
+The lab mnemonic is public. With a phrase of your own, suppress stdout in step 9, keep the phrase alone on one line in `$LAB/mnemonic.txt`, and use this comparison instead of printing it:
 
 ```console
 [ "$(jq -r '.[].mnemonic' results/mnemonic.json | sort -u)" = "$(cat "$LAB/mnemonic.txt")" ] && echo match || echo MISMATCH
@@ -246,7 +253,7 @@ The lab mnemonic is public, so printing it is harmless. With a phrase of your ow
 command rm -rf "$LAB/runs/lab.hwd" "$LAB/runs/results"
 ```
 
-`command rm` bypasses an alias such as `rm=trash`, which would leave the bundle and the phrases in the Trash. `archive` and `restore` never overwrite their output, so clear `runs/` before the next run, which starts at step 7. Keep the lab profile.
+`command rm` bypasses an alias such as `rm=trash`, which would leave the bundle and plaintext results in the Trash. `archive` and `restore` never overwrite their output, so clear `runs/` before the next run, which starts at step 7. Keep the lab profile.
 
 To redo one wallet, quit the lab Chrome, delete that wallet's storage, and start the lab Chrome again. The extension stays installed and opens its onboarding from the start. Use the ID from step 4:
 
@@ -299,6 +306,6 @@ Configure OKX on the machine that runs `archive` (step 6). So far the Rust build
 - [ ] MetaMask's Account 1 is `0x9299…F7E5`
 - [ ] `archive` exits 0 with six `ok` rows
 - [ ] `inspect` lists six `password` vaults
-- [ ] `restore` exits 0 and reports six recovered mnemonics
+- [ ] `restore` exits 0, reports six vaults recovered and zero failed, and saves each matched password in the JSON result
 - [ ] Step 10 prints all six wallets and the lab mnemonic once
 - [ ] The bundle and results are deleted, and the lab wallets hold no funds
