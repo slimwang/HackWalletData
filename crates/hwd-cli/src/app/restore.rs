@@ -1,5 +1,6 @@
+use std::fs;
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::app::export::{self, Format, RecoveredMnemonic};
 use hwd_core::CancelToken;
@@ -9,6 +10,28 @@ use hwd_core::recovery::{self, Recovered};
 use hwd_wallets::Wallet;
 
 use crate::app::{Error, LoadedRecord, VaultError};
+
+pub fn discover_bundles(dir: &Path) -> Result<Vec<PathBuf>, Error> {
+    let scan_error = |source| Error::BundleScan {
+        dir: dir.to_owned(),
+        source,
+    };
+    let mut bundles = Vec::new();
+    for entry in fs::read_dir(dir).map_err(scan_error)? {
+        let entry = entry.map_err(scan_error)?;
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "hwd")
+            && entry.file_type().map_err(scan_error)?.is_file()
+        {
+            bundles.push(path);
+        }
+    }
+    if bundles.is_empty() {
+        return Err(Error::NoBundles(dir.to_owned()));
+    }
+    bundles.sort_unstable();
+    Ok(bundles)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RestoreOptions {

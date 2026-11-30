@@ -137,12 +137,16 @@ Archive OKX on the host where its vault was set up. On Linux, `archive` records 
 | --- | --- | --- |
 | `--password-file` |  | Candidates, one per line, used exactly as written; blank lines and repeats are skipped |
 | `--password` |  | One candidate; it lands in shell history, so prefer the file |
-| `-w, --wallet` | every wallet in the bundle | Restore only these wallets |
+| `-w, --wallet` | every wallet in each bundle | Restore only these wallets |
 | `-f, --format` | `json` | `json` or `csv` |
-| `-d, --dir` | `results` | Result directory; an existing `mnemonic.json` or `mnemonic.csv` is refused up front |
+| `-d, --dir` | `results` | Result directory |
 | `--workers` | every CPU | Parallel attempts per vault |
 
-With neither password flag, `restore` prompts on an interactive terminal. For each recovered vault, it immediately prints the matched password (quoted and escaped) and any recovered mnemonics to stdout. Stderr shows the final counts of recovered and failed vaults. JSON includes the exact matched password; CSV omits it.
+Run `hack-wallet-data restore --password-file passwords.txt` to restore all regular `.hwd` files at the top level of the current directory. The same candidates are used for each bundle, in filename order. Results go into per-bundle directories, such as `results/mac/mnemonic.json` for `mac.hwd`. Pass a bundle path to restore just that file and write directly to the result directory.
+
+Each bundle checks for an existing `mnemonic.json` or `mnemonic.csv` of the requested format before recovery. In batch mode, the command reports failures and continues with the remaining bundles. An empty scan is an error.
+
+With neither password flag, `restore` prompts on an interactive terminal. For each recovered vault, it immediately prints the matched password (quoted and escaped) and any recovered mnemonics to stdout. Stderr shows the counts of recovered and failed vaults, followed by a bundle summary in batch mode. JSON includes the exact matched password. CSV omits it.
 
 **Keep stdout and result files private.** They contain plaintext wallet secrets. To save the results without displaying secrets, append `> /dev/null` (macOS/Linux) or `> $null` (PowerShell). The summary still appears on stderr.
 

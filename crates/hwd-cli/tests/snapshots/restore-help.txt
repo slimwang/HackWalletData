@@ -1,9 +1,9 @@
-Recover mnemonics from a bundle offline
+Recover mnemonics from .hwd bundles offline
 
-Usage: hack-wallet-data restore [OPTIONS] <bundle.hwd>
+Usage: hack-wallet-data restore [OPTIONS] [bundle.hwd]
 
 Arguments:
-  <bundle.hwd>  Bundle written by archive
+  [bundle.hwd]  Bundle to restore. Omit to scan the current directory for .hwd files
 
 Options:
   -v, --verbose               Enable debug logging
@@ -20,4 +20,5 @@ Keep stdout and result files private.
 
 Examples:
   hack-wallet-data restore wallet-data.hwd --password-file passwords.txt
+  hack-wallet-data restore --password-file passwords.txt
   hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out

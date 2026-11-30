@@ -225,6 +225,8 @@ binance/vault-…
 
 `results/mnemonic.json` has one entry per recovered phrase: vault ID, wallet, browser, profile, mnemonic, and matched password. The file is owner-only on Unix. `-f csv` writes `mnemonic.csv` without the password field, and `-d` picks another directory.
 
+If you have several bundles in the working directory, run `"$HWD" restore --password-file "$PASSWORDS"` to restore them in one run. In this mode, the result for `lab.hwd` is `results/lab/mnemonic.json`.
+
 Keep stdout and the result file private. If using your own test values, append `> /dev/null` (or `> $null` in PowerShell) to suppress the plaintext stdout while keeping the result file and stderr summary.
 
 ## 10. Verify the result

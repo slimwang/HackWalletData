@@ -37,6 +37,7 @@ const RESTORE_FOOTER: &str = "Successful recovery prints passwords and mnemonics
     Keep stdout and result files private.\n\n\
     Examples:\n  \
     hack-wallet-data restore wallet-data.hwd --password-file passwords.txt\n  \
+    hack-wallet-data restore --password-file passwords.txt\n  \
     hack-wallet-data restore wallet-data.hwd -w metamask,trust -f csv -d out";
 
 #[derive(Debug, Parser)]
@@ -68,7 +69,7 @@ enum Command {
     #[command(after_help = INSPECT_EXAMPLES)]
     Inspect(InspectArgs),
 
-    /// Recover mnemonics from a bundle offline
+    /// Recover mnemonics from .hwd bundles offline
     #[command(after_help = RESTORE_FOOTER)]
     Restore(RestoreArgs),
 
@@ -123,9 +124,9 @@ struct RestoreArgs {
 
 #[derive(Debug, Args)]
 struct RestoreOptionArgs {
-    /// Bundle written by archive
+    /// Bundle to restore. Omit to scan the current directory for .hwd files
     #[arg(value_name = "bundle.hwd")]
-    bundle: PathBuf,
+    bundle: Option<PathBuf>,
 
     /// Wallets to restore, comma-separated; every one in the bundle when omitted
     #[arg(
@@ -199,14 +200,14 @@ impl From<ArchiveArgs> for app::ArchiveOptions {
     }
 }
 
-impl From<RestoreOptionArgs> for app::RestoreOptions {
-    fn from(args: RestoreOptionArgs) -> Self {
-        Self {
-            bundle_path: args.bundle,
-            wallets: in_registry_order(&args.wallet),
-            format: args.format,
-            output_dir: args.dir,
-            workers: args.workers,
+impl RestoreOptionArgs {
+    fn for_bundle(&self, bundle_path: PathBuf, output_dir: PathBuf) -> app::RestoreOptions {
+        app::RestoreOptions {
+            bundle_path,
+            wallets: in_registry_order(&self.wallet),
+            format: self.format,
+            output_dir,
+            workers: self.workers,
         }
     }
 }
@@ -254,7 +255,7 @@ where
         Command::Archive(args) => archive(cancel, &args.into()),
         Command::Inspect(InspectArgs { bundle, json }) => inspect(&bundle, json),
         Command::Restore(RestoreArgs { options, passwords }) => {
-            restore(cancel, &options.into(), passwords.into())
+            restore(cancel, &options, passwords.into())
         }
         Command::Version => Ok(print_version()),
     };
@@ -456,13 +457,72 @@ impl fmt::Display for InspectText<'_> {
 
 fn restore(
     cancel: &CancelToken,
-    options: &app::RestoreOptions,
+    args: &RestoreOptionArgs,
     passwords: PasswordSource,
 ) -> Result<Status, app::Error> {
-    options.validate()?;
+    if let Some(bundle) = &args.bundle {
+        let options = args.for_bundle(bundle.clone(), args.dir.clone());
+        options.validate()?;
+        return restore_bundle(cancel, &options, &passwords.resolve()?);
+    }
+
+    let bundles = app::discover_bundles(Path::new("."))?;
     let candidates = passwords.resolve()?;
+    let total = bundles.len();
+    let mut complete = 0;
+    let mut exported = 0;
+    for bundle in bundles {
+        cancel.check()?;
+        let stem = bundle
+            .file_stem()
+            .expect("a discovered .hwd file has a stem");
+        // Removing the extension can leave a stem of `.` or `..`.
+        let name = Path::new(stem).file_name().unwrap_or_else(|| {
+            bundle
+                .file_name()
+                .expect("a discovered .hwd file has a name")
+        });
+        let output_dir = args.dir.join(name);
+        let options = args.for_bundle(bundle, output_dir);
+        log::info!("restoring bundle {}", options.bundle_path.display());
+        match options
+            .validate()
+            .and_then(|()| restore_bundle(cancel, &options, &candidates))
+        {
+            Ok(status) => {
+                complete += usize::from(status == Status::Success);
+                exported += 1;
+            }
+            Err(error @ app::Error::Stopped(_)) => return Err(error),
+            Err(error) => log::error!(
+                "{}: {}",
+                options.bundle_path.display(),
+                app::ErrorChain(&error)
+            ),
+        }
+    }
+    cancel.check()?;
+    log::info!(
+        "restore batch summary: {complete} bundle(s) recovered, {} partial, {} failed",
+        exported - complete,
+        total - exported,
+    );
+    Ok(if complete == total {
+        Status::Success
+    } else if exported == 0 {
+        Status::Failure
+    } else {
+        Status::Partial
+    })
+}
+
+fn restore_bundle(
+    cancel: &CancelToken,
+    options: &app::RestoreOptions,
+    candidates: &[Password],
+) -> Result<Status, app::Error> {
     let mut stdout_error = None;
-    let report = app::restore(cancel, options, &candidates, |record, recovered| {
+    let report = app::restore(cancel, options, candidates, |record, recovered| {
         if stdout_error.is_none() {
             stdout_error = print_recovered(record, recovered).err();
         }
@@ -698,7 +758,8 @@ mod tests {
     }
 
     fn restore_options(args: &[&str]) -> app::RestoreOptions {
-        parse_restore(args).options.into()
+        let options = parse_restore(args).options;
+        options.for_bundle(options.bundle.clone().unwrap(), options.dir.clone())
     }
 
     fn password_source(args: &[&str]) -> PasswordSource {
@@ -719,7 +780,7 @@ mod tests {
             &["archive", "-o", ""],
             &["inspect"],
             &["inspect", "a.hwd", "b.hwd"],
-            &["restore"],
+            &["restore", "a.hwd", "b.hwd"],
             &["restore", "case.hwd", "-f", "xml"],
             &["restore", "case.hwd", "-w", "nosuch"],
             &[
@@ -814,7 +875,7 @@ mod tests {
         let Command::Restore(args) = cli.command else {
             panic!("restore");
         };
-        assert_eq!(args.options.bundle, PathBuf::from("case.hwd"));
+        assert_eq!(args.options.bundle, Some(PathBuf::from("case.hwd")));
         assert_eq!(args.options.wallet, [Wallet::Okx]);
     }
 }

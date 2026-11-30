@@ -18,7 +18,9 @@ pub use archive::{
     ExtractionState, archive,
 };
 pub use inspect::{InspectedVault, Inspection, inspect};
-pub use restore::{RestoreOptions, RestoreReport, RestoreSummary, RestoredVault, restore};
+pub use restore::{
+    RestoreOptions, RestoreReport, RestoreSummary, RestoredVault, discover_bundles, restore,
+};
 
 pub const DEFAULT_OUTPUT_DIR: &str = "results";
 
@@ -41,6 +43,14 @@ pub enum Error {
     NothingExtracted,
     #[error("no vault record could be parsed")]
     NothingParsed,
+    #[error("scan for .hwd bundles in {}", dir.display())]
+    BundleScan {
+        dir: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("no .hwd bundles found in {}", .0.display())]
+    NoBundles(PathBuf),
     #[error("bundle holds no vault for the selected wallets (have: {0})")]
     NoSelectedVault(String),
     #[error("no mnemonic was recovered")]

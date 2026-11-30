@@ -18,7 +18,12 @@ const OKX_EXTENSION_ID: &str = "mcohilncbfahbmgdjkbpemcciiolgcge";
 const WRONG_PASSWORD: &str = "decoy candidate";
 
 fn hwd<'a>(args: impl IntoIterator<Item = &'a str>) -> Output {
+    hwd_in(Path::new(env!("CARGO_MANIFEST_DIR")), args)
+}
+
+fn hwd_in<'a>(dir: &Path, args: impl IntoIterator<Item = &'a str>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hack-wallet-data"))
+        .current_dir(dir)
         .args(args)
         .env_remove("CLICOLOR_FORCE")
         .env("NO_COLOR", "1")
@@ -93,12 +98,14 @@ fn archive(user_data: &Path, bundle: &Path) -> Output {
     ])
 }
 
-fn assert_restored_mnemonic(restored: &Output, out: &Path) {
+fn assert_no_secrets_in_diagnostics(restored: &Output) {
     let diagnostic = stderr(restored);
     for secret in [TEST_PASSWORD, TEST_PHRASE, WRONG_PASSWORD] {
         assert!(!diagnostic.contains(secret), "secret leaked to stderr");
     }
+}
 
+fn expected_restore_stdout(out: &Path) -> String {
     let written = fs::read_to_string(out.join("mnemonic.json")).unwrap();
     let mnemonics: Vec<serde_json::Value> = serde_json::from_str(&written).unwrap();
     assert_eq!(mnemonics.len(), 1);
@@ -107,10 +114,12 @@ fn assert_restored_mnemonic(restored: &Output, out: &Path) {
     assert_eq!(row["mnemonic"], TEST_PHRASE);
     assert_eq!(row["password"], TEST_PASSWORD);
     let vault_id = row["vault_id"].as_str().unwrap();
-    assert_eq!(
-        stdout(restored),
-        format!("metamask/{vault_id}\n  Password: {TEST_PASSWORD:?}\n  Mnemonic: {TEST_PHRASE}\n")
-    );
+    format!("metamask/{vault_id}\n  Password: {TEST_PASSWORD:?}\n  Mnemonic: {TEST_PHRASE}\n")
+}
+
+fn assert_restored_mnemonic(restored: &Output, out: &Path) {
+    assert_no_secrets_in_diagnostics(restored);
+    assert_eq!(stdout(restored), expected_restore_stdout(out));
 }
 
 #[test]
@@ -169,6 +178,79 @@ fn archive_inspect_and_restore_recover_the_mnemonic() {
         "restore.stderr.txt",
         &scrub(&stderr(&restored), root.path()),
     );
+}
+
+#[test]
+fn restore_without_path_recovers_bundles_in_the_current_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let second = dir.join("win.hwd");
+    let archived = archive(&chrome_profile(dir), &second);
+    assert_eq!(code(&archived), 0, "{}", stderr(&archived));
+    fs::copy(second, dir.join("mac.hwd")).unwrap();
+    fs::create_dir(dir.join("nested.hwd")).unwrap();
+    fs::write(dir.join("nested.hwd/ignored.hwd"), b"not a bundle").unwrap();
+    fs::write(
+        dir.join("passwords.txt"),
+        format!("{WRONG_PASSWORD}\n{TEST_PASSWORD}\n"),
+    )
+    .unwrap();
+
+    let restored = hwd_in(dir, ["restore", "--password-file", "passwords.txt"]);
+    let diagnostic = stderr(&restored);
+    assert_eq!(code(&restored), 0, "{diagnostic}");
+    assert_no_secrets_in_diagnostics(&restored);
+    assert!(diagnostic.find("mac.hwd").unwrap() < diagnostic.find("win.hwd").unwrap());
+    assert!(
+        diagnostic.contains("restore batch summary: 2 bundle(s) recovered, 0 partial, 0 failed")
+    );
+    assert_eq!(
+        stdout(&restored),
+        expected_restore_stdout(&dir.join("results/mac"))
+            + &expected_restore_stdout(&dir.join("results/win")),
+    );
+}
+
+#[test]
+fn batch_restore_continues_after_invalid_bundles_and_existing_results() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let good = dir.join("good.hwd");
+    let archived = archive(&chrome_profile(dir), &good);
+    assert_eq!(code(&archived), 0, "{}", stderr(&archived));
+    fs::write(dir.join("broken.hwd"), b"not a bundle").unwrap();
+    fs::copy(good, dir.join("existing.hwd")).unwrap();
+    fs::create_dir(dir.join("existing")).unwrap();
+    let existing = dir.join("existing/mnemonic.json");
+    fs::write(&existing, b"keep this result").unwrap();
+
+    let restored = hwd_in(dir, ["restore", "--password", TEST_PASSWORD, "-d", "."]);
+    let diagnostic = stderr(&restored);
+    assert_eq!(code(&restored), 3, "{diagnostic}");
+    assert!(diagnostic.contains("broken.hwd"));
+    assert!(diagnostic.contains("output file already exists"));
+    assert!(
+        diagnostic.contains("restore batch summary: 1 bundle(s) recovered, 0 partial, 2 failed")
+    );
+    assert_eq!(fs::read(existing).unwrap(), b"keep this result");
+    assert!(!dir.join("broken").exists());
+    assert_restored_mnemonic(&restored, &dir.join("good"));
+}
+
+#[test]
+fn batch_restore_exits_1_without_any_recoverable_bundle() {
+    let root = tempfile::tempdir().unwrap();
+    let empty = hwd_in(root.path(), ["restore"]);
+    assert_eq!(code(&empty), 1);
+    assert_eq!(stdout(&empty), "");
+    assert!(stderr(&empty).contains("no .hwd bundles found"));
+
+    fs::write(root.path().join("broken.hwd"), b"not a bundle").unwrap();
+    let invalid = hwd_in(root.path(), ["restore", "--password", TEST_PASSWORD]);
+    assert_eq!(code(&invalid), 1);
+    assert_eq!(stdout(&invalid), "");
+    assert_no_secrets_in_diagnostics(&invalid);
+    assert!(!root.path().join("results").exists());
 }
 
 #[test]
