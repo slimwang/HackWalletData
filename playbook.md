@@ -150,7 +150,7 @@ Repeat the pattern for each of the five:
 
 Two of them need extra care:
 
-- **OKX** mixes facts about the machine (its operating system and CPU model) into the vault key, and `archive` records them from the host it runs on. On Windows, `archive` reads the same `ProcessorNameString` registry value that Chrome reports to the extension. Configure OKX on the machine where you will run `archive`. A profile copied to another machine and archived there may not unlock.
+- **OKX** mixes facts about the machine (its operating system and CPU model) into the vault key, and `archive` records them from the host it runs on. On Windows, `archive` reads the same `ProcessorNameString` registry value that Chrome reports to the extension. On Linux, it follows Chromium's `/proc/cpuinfo` model name lookup, which can return an empty string on ARM64 guests. Configure OKX on the machine where you will run `archive`. A profile copied to another machine and archived there may not unlock.
 - **Trust** offers Windows Hello on Windows. A vault bound to it shows `webauthn-platform` in `inspect` and cannot be recovered with a password.
 
 When all six are done, every wallet in the lab Chrome holds the lab mnemonic under its own password.
@@ -267,10 +267,11 @@ find "$LAB/chrome-profile/Default/IndexedDB" -maxdepth 1 -name "chrome-extension
 
 A bundle is portable: archive on one platform, then inspect and restore it on any other. Copy it byte for byte, for example with `scp` or a USB drive, never through a tool that rewrites it. To test every direction, archive on each platform and restore each bundle on the others.
 
-`just build-dist` on a Mac cross-builds all three binaries into `dist/`.
+On a Mac, `just build-dist` cross-builds four binaries into `dist/`. Both Linux binaries are statically linked with musl. You can also run `just build` on the Linux host.
 
-- **Linux amd64:** copy `dist/hack-wallet-data-x86_64-unknown-linux-musl` to the Linux host, or run `just build` there. The musl binary is static and runs on any distribution.
-- **Windows amd64:** copy `dist/hack-wallet-data-x86_64-pc-windows-gnu.exe` to the Windows host as `hack-wallet-data.exe`, then run the same steps in PowerShell:
+- For **Linux amd64** (`x86_64` from `uname -m`), copy `dist/hack-wallet-data-x86_64-unknown-linux-musl`.
+- For **Linux arm64** (`aarch64` from `uname -m`), copy `dist/hack-wallet-data-aarch64-unknown-linux-musl`.
+- For **Windows amd64**, copy `dist/hack-wallet-data-x86_64-pc-windows-gnu.exe` to the Windows host as `hack-wallet-data.exe` and run the lab commands in PowerShell.
 
 ```powershell
 $LAB = "$env:USERPROFILE\hwd-lab"

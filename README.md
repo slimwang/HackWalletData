@@ -22,11 +22,11 @@ Chrome profiles ── archive ──▶ case.hwd ──┬── inspect ──
 
 ## Supported
 
-|               |                                                              |
-| ------------- | ------------------------------------------------------------ |
-| **Browser**   | Google Chrome                                                |
-| **Wallets**   | MetaMask · OKX · Phantom · Binance · Trust · Coinbase        |
-| **Platforms** | macOS (arm64) · Linux (amd64, static musl) · Windows (amd64) |
+|               |                                                                        |
+| ------------- | ---------------------------------------------------------------------- |
+| **Browser**   | Google Chrome                                                          |
+| **Wallets**   | MetaMask · OKX · Phantom · Binance · Trust · Coinbase                  |
+| **Platforms** | macOS (arm64) · Linux (amd64 and arm64, static musl) · Windows (amd64) |
 
 Each wallet was set up in a real Chrome profile, then archived, inspected, and restored end to end, as the [lab playbook](playbook.md) describes. The current Rust build passed on macOS arm64 on 2026-11-30 with these extension versions:
 
@@ -39,7 +39,7 @@ Each wallet was set up in a real Chrome profile, then archived, inspected, and r
 | Trust    | 26.42.4   | PBKDF2-SHA512, then PBKDF2-SHA256, then scrypt |
 | Coinbase | 3.150.0   | PBKDF2-SHA256, assumed                         |
 
-The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 26.47.1), and the Windows amd64 lab last passed in 2026-07 on earlier versions. The Rust Windows amd64 binary successfully archived all six supported wallets on a Windows 11 ARM64 VMware Fusion guest under x64 emulation. Evidence holds only for the versions it was gathered on. See [Wallet version drift](#wallet-version-drift).
+The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 26.47.1), and the Windows amd64 lab last passed in 2026-07 on earlier versions. The Rust Windows amd64 binary successfully archived all six supported wallets on a Windows 11 ARM64 VMware Fusion guest under x64 emulation. The Rust Linux arm64 binary successfully archived OKX in a Kali Linux VMware Fusion guest. Evidence holds only for the versions it was gathered on. See [Wallet version drift](#wallet-version-drift).
 
 ## Install
 
@@ -125,6 +125,8 @@ Every command takes `-h` for its flags and `-v` for debug logging, and `hack-wal
 
 Without `-p`, `archive` reads every profile of the installed Chrome: `~/Library/Application Support/Google/Chrome` on macOS, `~/.config/google-chrome` on Linux (or under `$XDG_CONFIG_HOME`), and `%LOCALAPPDATA%\Google\Chrome\User Data` on Windows. It ends with one row per profile and wallet: `ok`, `absent` (no storage, or storage without a vault), `partial`, or `error`, with the reason in the `Detail` column.
 
+Archive OKX on the host where its vault was set up. On Linux, `archive` records the CPU model name Chrome reports, including an empty string on some ARM64 guests.
+
 ### `inspect`: describe a bundle without a password
 
 `hack-wallet-data inspect case.hwd` prints one line per vault: its ID, wallet, vault format, authentication (`password`, or `webauthn-platform` for a vault bound to the operating system's authenticator), and the encrypted layers recovery must open. `--json` adds each layer's cipher and key derivation: the algorithm, its cost, and whether that cost was `recorded` in the vault, a wallet `default`, or `assumed` from the extension's code.
@@ -163,7 +165,7 @@ You need [mise](https://mise.jdx.dev) and [just](https://just.systems), plus [Go
 ```console
 git clone https://github.com/slimwang/HackWalletData
 cd HackWalletData
-mise install    # Rust 1.99.1 with the release targets, cargo-deny, cargo-machete, cargo-zigbuild, zig
+mise install    # Rust 1.99.1 with the cross-build targets, cargo-deny, cargo-machete, cargo-zigbuild, zig
 just verify     # everything CI checks: format, clippy, tests, English-only, cargo-deny, cargo-machete
 just build      # release binary for this host
 ./target/release/hack-wallet-data version
@@ -178,14 +180,14 @@ just build      # release binary for this host
 | `just verify` | `fmt-check`, `lint`, `test`, `english`, `deny`, `machete`; run it before every push |
 | `just fmt` | Format the code; `just lint-fix` applies clippy's fixes |
 | `just update-snapshots` | Rewrite the CLI output snapshots after an intended output change, then review the diff |
-| `just build-all` | Cross-build the release targets with cargo-zigbuild into `target/<target>/release/`: `aarch64-apple-darwin`, `x86_64-unknown-linux-musl`, `x86_64-pc-windows-gnu` |
+| `just build-all` | Cross-build macOS arm64, Linux amd64 and arm64, and Windows amd64 with cargo-zigbuild into `target/<target>/release/` |
 | `just build-dist` | `just build-all`, then copy each binary to `dist/hack-wallet-data-<target>`, with `.exe` for Windows; `dist/release/` stays untouched |
 | `just snapshot` | Release archives and `checksums.txt` in `dist/release/`, built as the Release workflow builds them |
 | `just clean` | Remove `dist/`, `./wallet-data.hwd`, and the cargo build output |
 
 The end-to-end tests pin `--help` and command output in `crates/hwd-cli/tests/snapshots/` and check that `restore` includes recovered secrets in stdout and JSON but not in diagnostics. They use synthetic vaults only; real wallets are checked by the [lab playbook](playbook.md). Run `just build-all`, `just build-dist`, and `just snapshot` on macOS: the macOS target links Apple frameworks whose SDK only macOS ships.
 
-CI runs the same lint gate, the tests on Linux, macOS, and Windows, and a cross-build of every release target. The Release workflow builds the archives on macOS: a snapshot whenever a release input changes, and a release when dispatched with a tag.
+CI runs the same lint gate, the tests on Linux, macOS, and Windows, and a cross-build of every `just build-all` target. The Release workflow builds the archives on macOS: a snapshot whenever a release input changes, and a release when dispatched with a tag.
 
 <details>
 <summary>Architecture &amp; crate layout</summary>

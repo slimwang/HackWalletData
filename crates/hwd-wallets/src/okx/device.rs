@@ -57,7 +57,7 @@ impl From<Host> for Probe {
             device: DeviceContext {
                 platform_os: platform_os.unwrap_or_default().to_owned(),
                 extension_id: crate::Wallet::Okx.extension_id().to_owned(),
-                cpu_model: cpu_model.unwrap_or_default(),
+                cpu_model,
             },
             missing,
         }
@@ -104,7 +104,7 @@ fn host() -> Host {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(target_os = "macos")]
 fn non_empty(text: &str) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
@@ -151,18 +151,18 @@ fn mac_chip_name() -> Option<String> {
 #[cfg(target_os = "linux")]
 fn linux_cpu_model() -> Option<String> {
     let content = std::fs::read_to_string("/proc/cpuinfo").ok()?;
-    let mut fallback = String::new();
-    for line in content.lines() {
-        let Some((key, value)) = line.split_once(':') else {
-            continue;
-        };
-        match key.trim() {
-            "model name" => return non_empty(value),
-            "Hardware" | "Processor" if fallback.is_empty() => fallback = value.trim().to_owned(),
-            _ => {}
-        }
-    }
-    non_empty(&fallback)
+    Some(linux_model_name(&content).to_owned())
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn linux_model_name(cpuinfo: &str) -> &str {
+    // Chromium's SysInfo::CPUModelName() returns the model name verbatim on
+    // Linux x86-64 and ARM64, or an empty string if the kernel omits it.
+    cpuinfo
+        .split('\n')
+        .find(|line| line.starts_with("model name"))
+        .and_then(|line| line.split_once(": "))
+        .map_or("", |(_, name)| name)
 }
 
 #[cfg(test)]
@@ -179,7 +179,25 @@ mod tests {
         assert!(probe.missing.is_none(), "{probe:?}");
         assert_eq!(probe.device.platform_os, "mac");
         assert_eq!(probe.device.extension_id, Wallet::Okx.extension_id());
-        assert_eq!(probe.device.cpu_model, "Test CPU");
+        assert_eq!(probe.device.cpu_model.as_deref(), Some("Test CPU"));
+    }
+
+    #[test]
+    fn linux_model_name_keeps_the_first_value_verbatim() {
+        let cpuinfo = "processor\t: 0\nmodel name\t:  Test CPU  \nmodel name\t: Other CPU\n";
+        assert_eq!(super::linux_model_name(cpuinfo), " Test CPU  ");
+    }
+
+    #[test]
+    fn linux_probe_keeps_chromiums_empty_model_name() {
+        let cpuinfo = "processor\t: 0\nCPU implementer\t: 0x61\nCPU architecture: 8\n\
+                       Hardware\t: Virtual Machine\nProcessor\t: AArch64\n";
+        let probe = Probe::from(Host {
+            platform_os: Some("linux"),
+            cpu_model: Some(super::linux_model_name(cpuinfo).to_owned()),
+        });
+        assert!(probe.missing.is_none(), "{probe:?}");
+        assert_eq!(probe.device.cpu_model.as_deref(), Some(""));
     }
 
     #[cfg(target_os = "windows")]
@@ -191,7 +209,10 @@ mod tests {
             .unwrap_or_default();
         let probe = super::probe();
         assert_eq!(probe.device.platform_os, "win");
-        assert_eq!(probe.device.cpu_model, model);
+        assert_eq!(
+            probe.device.cpu_model.as_deref(),
+            (!model.is_empty()).then_some(model.as_str())
+        );
         assert_eq!(
             matches!(probe.missing, Some(MissingFact::CpuModel)),
             model.is_empty()
@@ -209,7 +230,7 @@ mod tests {
             "{probe:?}"
         );
         assert_eq!(probe.device.platform_os, "linux");
-        assert!(probe.device.cpu_model.is_empty(), "{probe:?}");
+        assert!(probe.device.cpu_model.is_none(), "{probe:?}");
 
         let probe = Probe::from(Host {
             platform_os: None,

@@ -7,7 +7,7 @@ stamp      := "HWD_VERSION=" + version + " HWD_COMMIT=" + commit + " HWD_BUILD_D
 cargoHome  := env("CARGO_HOME", home_directory() / ".cargo")
 rustupHome := env("RUSTUP_HOME", home_directory() / ".rustup")
 rustflags  := "--remap-path-prefix=" + cargoHome + "=/cargo --remap-path-prefix=" + rustupHome + "=/rustup"
-targets    := "aarch64-apple-darwin x86_64-unknown-linux-musl x86_64-pc-windows-gnu"
+targets    := "aarch64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-pc-windows-gnu"
 
 # List available recipes.
 default:
@@ -62,7 +62,7 @@ english:
 build:
     {{stamp}} RUSTFLAGS="{{rustflags}}" cargo build -p hwd-cli --release --locked
 
-# Cross-build the three release targets.
+# Cross-build the local distribution targets.
 build-all:
     #!/usr/bin/env sh
     set -eu
@@ -70,7 +70,7 @@ build-all:
         {{stamp}} RUSTFLAGS="{{rustflags}}" cargo zigbuild -p hwd-cli --release --target "$target"
     done
 
-# Cross-build and copy the release binaries into dist/.
+# Cross-build and copy the binaries into dist/.
 build-dist:
     #!/usr/bin/env sh
     set -eu

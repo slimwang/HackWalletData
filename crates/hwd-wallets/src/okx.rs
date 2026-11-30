@@ -39,8 +39,9 @@ pub(crate) struct Vault {
 struct DeviceContext {
     platform_os: String,
     extension_id: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    cpu_model: String,
+    // Chromium can report an empty model name on Linux.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cpu_model: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -180,11 +181,10 @@ fn device_password(factors: &DeviceFactors, device: &DeviceContext) -> Result<St
         if !used {
             continue;
         }
-        let value = factor.value(device);
-        if value.is_empty() && factors.version != 0 {
-            return Err(DeviceError::FactorUnavailable(factor.name()));
-        }
-        selected.push_str(&value);
+        let value = factor
+            .value(device)
+            .ok_or(DeviceError::FactorUnavailable(factor.name()))?;
+        selected.push_str(value);
     }
     if selected.is_empty() {
         return Ok(String::new());
@@ -210,13 +210,14 @@ impl DeviceFactor {
         }
     }
 
-    fn value(self, device: &DeviceContext) -> String {
-        match self {
-            Self::LegacyEmpty => String::new(),
-            Self::PlatformOs => device.platform_os.clone(),
-            Self::ExtensionId => device.extension_id.clone(),
-            Self::CpuModel => device.cpu_model.clone(),
-        }
+    fn value(self, device: &DeviceContext) -> Option<&str> {
+        let value = match self {
+            Self::LegacyEmpty => return Some(""),
+            Self::PlatformOs => &device.platform_os,
+            Self::ExtensionId => &device.extension_id,
+            Self::CpuModel => return device.cpu_model.as_deref(),
+        };
+        (!value.is_empty()).then_some(value.as_str())
     }
 }
 
@@ -243,8 +244,15 @@ enum DeviceError {
 }
 
 pub(crate) fn extract(storage: &Storage<'_>) -> Result<Extracted, Error> {
+    extract_with_probe(storage, device::probe)
+}
+
+fn extract_with_probe(
+    storage: &Storage<'_>,
+    probe: impl FnOnce() -> device::Probe,
+) -> Result<Extracted, Error> {
     let (storage_key, keyring_controller) = read_controller(storage)?;
-    let device::Probe { device, missing } = device::probe();
+    let device::Probe { device, missing } = probe();
     let raw = serde_json::to_value(Envelope {
         storage_key: storage_key.to_owned(),
         keyring_controller,
@@ -297,8 +305,9 @@ fn validate_vault_v2(controller: &Value) -> Result<(), Error> {
 mod tests {
     use hwd_core::vault::{KdfParams, SealedVault, UnlockError};
     use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
 
-    use super::{DeviceContext, DeviceFactors, device_password, parse};
+    use super::{DeviceContext, DeviceFactors, device, device_password, extract_with_probe, parse};
     use crate::Wallet;
     use crate::testsupport::{
         MNEMONIC, chain, keyring_json, open_settings, pbkdf2_sha512_vault, pbkdf2_vault, write_db,
@@ -310,7 +319,7 @@ mod tests {
         DeviceContext {
             platform_os: "mac".to_owned(),
             extension_id: Wallet::Okx.extension_id().to_owned(),
-            cpu_model: "Test CPU".to_owned(),
+            cpu_model: Some("Test CPU".to_owned()),
         }
     }
 
@@ -319,9 +328,7 @@ mod tests {
         vault: fn(&str, &[u8], u32) -> Value,
         used: Option<Vec<bool>>,
     ) -> Value {
-        let device_bound = used.is_some();
-        let successful = used.unwrap_or_default();
-        let full = if device_bound {
+        let full = if let Some(successful) = &used {
             let factors = DeviceFactors {
                 version: 1,
                 successful: successful.clone(),
@@ -333,8 +340,18 @@ mod tests {
         } else {
             password.to_owned()
         };
+        seal_controller(&full, vault, used)
+    }
+
+    fn seal_controller(
+        full_password: &str,
+        vault: fn(&str, &[u8], u32) -> Value,
+        used: Option<Vec<bool>>,
+    ) -> Value {
+        let device_bound = used.is_some();
+        let successful = used.unwrap_or_default();
         let mut vault_v2 = vault(
-            &full,
+            full_password,
             &keyring_json("HD Key Tree", &json!(MNEMONIC)),
             ITERATIONS,
         );
@@ -347,11 +364,7 @@ mod tests {
         json!({
             "storage_key": "KeyringController",
             "keyring_controller": controller,
-            "device_context": {
-                "platform_os": device.platform_os,
-                "extension_id": device.extension_id,
-                "cpu_model": device.cpu_model,
-            },
+            "device_context": device,
         })
     }
 
@@ -415,7 +428,7 @@ mod tests {
     #[test]
     fn unlock_fails_without_a_required_device_factor() {
         let mut device = test_device();
-        device.cpu_model = String::new();
+        device.cpu_model = None;
         let vault = envelope(
             &controller("password", pbkdf2_vault, Some(vec![true, true, true])),
             &device,
@@ -426,6 +439,34 @@ mod tests {
             panic!("expected Failed");
         };
         assert!(source.to_string().contains("cpu_model is unavailable"));
+    }
+
+    #[test]
+    fn extract_and_unlock_with_an_empty_linux_cpu_model() {
+        let extension_id = Wallet::Okx.extension_id();
+        let suffix = hex::encode(Sha256::digest(format!("linux{extension_id}")));
+        let value = serde_json::to_vec(&seal_controller(
+            &format!("password{suffix}"),
+            pbkdf2_vault,
+            Some(vec![true, true, true]),
+        ))
+        .unwrap();
+        let dir = write_db(&[("KeyringController", &value)]);
+        let extracted = extract_with_probe(&open_settings(&dir), || device::Probe {
+            device: DeviceContext {
+                platform_os: "linux".to_owned(),
+                extension_id: extension_id.to_owned(),
+                cpu_model: Some(String::new()),
+            },
+            missing: None,
+        })
+        .unwrap();
+        let vault = &extracted.vaults[0];
+        assert_eq!(vault["device_context"]["cpu_model"], "");
+        assert_eq!(
+            parse(vault).unwrap().unlock("password").unwrap()[0].as_str(),
+            MNEMONIC
+        );
     }
 
     #[test]
