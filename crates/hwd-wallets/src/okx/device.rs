@@ -1,20 +1,19 @@
 //! Probing the host for the device facts the OKX extension records.
 //!
-//! Every function that shells out to the OS lives here, gated on whole
-//! functions by `#[cfg]`, so the wallet logic in the parent module stays
-//! platform-independent.
+//! Each platform-specific probe lives here so the wallet logic in the parent
+//! module stays platform-independent.
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 use std::io::Read;
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 use wait_timeout::ChildExt;
 
 use super::DeviceContext;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 const DEVICE_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// The device facts this host reports, and the one it could not.
@@ -84,19 +83,13 @@ fn host() -> Host {
 
 #[cfg(target_os = "windows")]
 fn host() -> Host {
-    let cpu_model = command_output(
-        "powershell.exe",
-        &[
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name).Trim()",
-        ],
-    )
-    .or_else(|| {
-        command_output("wmic.exe", &["cpu", "get", "name", "/value"])
-            .and_then(|raw| non_empty(raw.strip_prefix("Name=").unwrap_or(&raw)))
-    });
+    // Chromium uses this registry value for chrome.system.cpu.getInfo().modelName.
+    // OKX hashes the name as reported, including any spaces at the ends.
+    let cpu_model = windows_registry::LOCAL_MACHINE
+        .open(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+        .and_then(|key| key.get_string("ProcessorNameString"))
+        .ok()
+        .filter(|name| !name.is_empty());
     Host {
         platform_os: Some("win"),
         cpu_model,
@@ -111,13 +104,13 @@ fn host() -> Host {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn non_empty(text: &str) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn command_output(name: &str, args: &[&str]) -> Option<String> {
     let mut child = Command::new(name)
         .args(args)
@@ -187,6 +180,22 @@ mod tests {
         assert_eq!(probe.device.platform_os, "mac");
         assert_eq!(probe.device.extension_id, Wallet::Okx.extension_id());
         assert_eq!(probe.device.cpu_model, "Test CPU");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_windows_probe_reports_chromiums_registry_value_verbatim() {
+        let model = windows_registry::LOCAL_MACHINE
+            .open(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            .and_then(|key| key.get_string("ProcessorNameString"))
+            .unwrap_or_default();
+        let probe = super::probe();
+        assert_eq!(probe.device.platform_os, "win");
+        assert_eq!(probe.device.cpu_model, model);
+        assert_eq!(
+            matches!(probe.missing, Some(MissingFact::CpuModel)),
+            model.is_empty()
+        );
     }
 
     #[test]

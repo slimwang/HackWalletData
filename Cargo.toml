@@ -49,6 +49,7 @@ tabwriter = "1.4.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 wait-timeout = "0.2.1"
+windows-registry = "0.6.1"
 zeroize = "1.9.2"
 
 [profile.release]

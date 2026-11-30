@@ -150,7 +150,7 @@ Repeat the pattern for each of the five:
 
 Two of them need extra care:
 
-- **OKX** mixes facts about the machine (its operating system and CPU model) into the vault key, and `archive` records them from the host it runs on. Configure OKX on the machine where you will run `archive`; a profile copied to another machine and archived there will not unlock.
+- **OKX** mixes facts about the machine (its operating system and CPU model) into the vault key, and `archive` records them from the host it runs on. On Windows, `archive` reads the same `ProcessorNameString` registry value that Chrome reports to the extension. Configure OKX on the machine where you will run `archive`. A profile copied to another machine and archived there may not unlock.
 - **Trust** offers Windows Hello on Windows. A vault bound to it shows `webauthn-platform` in `inspect` and cannot be recovered with a password.
 
 When all six are done, every wallet in the lab Chrome holds the lab mnemonic under its own password.

@@ -27,8 +27,13 @@ sha2.workspace = true
 sha3.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-wait-timeout.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wait-timeout.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-registry.workspace = true
 
 [dev-dependencies]
 rusty-leveldb.workspace = true

@@ -39,7 +39,7 @@ Each wallet was set up in a real Chrome profile, then archived, inspected, and r
 | Trust    | 26.42.4   | PBKDF2-SHA512, then PBKDF2-SHA256, then scrypt |
 | Coinbase | 3.150.0   | PBKDF2-SHA256, assumed                         |
 
-The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 26.47.1), and the Windows amd64 lab in 2026-07 on earlier versions; neither has run the Rust build yet. Evidence holds only for the versions it was gathered on; see [Wallet version drift](#wallet-version-drift).
+The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 26.47.1), and the Windows amd64 lab last passed in 2026-07 on earlier versions. The Rust Windows amd64 binary successfully archived all six supported wallets on a Windows 11 ARM64 VMware Fusion guest under x64 emulation. Evidence holds only for the versions it was gathered on. See [Wallet version drift](#wallet-version-drift).
 
 ## Install
 
