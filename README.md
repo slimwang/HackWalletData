@@ -2,30 +2,35 @@
 
 [![CI](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml/badge.svg)](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/slimwang/HackWalletData?sort=semver)](https://github.com/slimwang/HackWalletData/releases/latest) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 
-A research tool that collects encrypted browser-extension wallet vaults into one portable file, then recovers checksum-valid mnemonic phrases offline **when the wallet password is among the candidates you supply** — one password or a list. It reproduces each wallet's own unlock path for those candidates only: no brute force, no GPU cracking.
+HackWalletData collects the encrypted vaults of browser-extension wallets into one portable `.hwd` file, then recovers their checksum-valid mnemonic phrases offline **when the wallet password is among the candidates you supply**, one password or a list. It replays each wallet's own unlock path for those candidates only: no brute force, no GPU cracking.
 
-> [!WARNING] Use this only on systems and wallet data you own or are explicitly authorized to test. A recovered mnemonic grants full control over a wallet's assets.
+> **Authorized use only.** Run it only on systems and wallet data you own or are explicitly authorized to test. A recovered mnemonic grants full control over a wallet's assets.
+
+[How it works](#how-it-works) · [Install](#install) · [Quick start](#quick-start) · [Commands](#commands) · [Build and test](#build-and-test) · [Lab playbook](playbook.md)
 
 ## How it works
 
 ```text
-archive (on the origin host)        inspect / restore (offline, anywhere)
-  chrome profiles ─▶ case.hwd  ─────▶  describe vaults, recover mnemonics
+origin host                              any host, offline
+Chrome profiles ── archive ──▶ case.hwd ──┬── inspect ──▶ what each vault needs
+                                          └── restore ──▶ results/mnemonic.json
 ```
 
-`archive` reads the browser on the origin host and writes a single `.hwd` bundle. `inspect` and `restore` then run entirely offline from that bundle — the password never leaves the analyst host, and the browser is only ever read, never modified.
+- `archive` reads the browser on the origin host and writes one `.hwd` bundle. It never modifies the browser profile, and Chrome may stay open: its storage is copied to a private temp dir before anything reads it.
+- `inspect` validates the bundle and describes every vault, without a password.
+- `restore` tries candidate passwords against each vault and writes the mnemonics it recovers. The passwords never leave the host that runs it.
 
 ## Supported
 
-|               |                                                       |
-| ------------- | ----------------------------------------------------- |
-| **Browser**   | Google Chrome                                         |
-| **Wallets**   | MetaMask · OKX · Phantom · Binance · Trust · Coinbase |
-| **Platforms** | macOS (arm64) · Linux (amd64) · Windows (amd64)       |
+|               |                                                              |
+| ------------- | ------------------------------------------------------------ |
+| **Browser**   | Google Chrome                                                |
+| **Wallets**   | MetaMask · OKX · Phantom · Binance · Trust · Coinbase        |
+| **Platforms** | macOS (arm64) · Linux (amd64, static musl) · Windows (amd64) |
 
-Each wallet was archived, inspected, and restored end to end from a real Chrome profile. Extension versions in the macOS arm64 lab on 2026-11-24:
+Each wallet was set up in a real Chrome profile, then archived, inspected, and restored end to end, as the [lab playbook](playbook.md) describes. The current Rust build passed on macOS arm64 on 2026-11-30 with these extension versions:
 
-| Wallet   | Extension | Key derivation, as `inspect` reports it        |
+| Wallet   | Extension | Key derivation, as `inspect --json` reports it |
 | -------- | --------- | ---------------------------------------------- |
 | MetaMask | 13.53.0.0 | PBKDF2-SHA256, recorded                        |
 | OKX      | 4.21.0    | PBKDF2-SHA256, recorded; bound to the device   |
@@ -34,109 +39,146 @@ Each wallet was archived, inspected, and restored end to end from a real Chrome 
 | Trust    | 26.42.4   | PBKDF2-SHA512, then PBKDF2-SHA256, then scrypt |
 | Coinbase | 3.150.0   | PBKDF2-SHA256, assumed                         |
 
-The Linux amd64 lab passed the same run on 2026-11-24, with Trust 26.47.1. The Windows amd64 lab was last run in 2026-07, on earlier versions. Evidence holds only for the versions it was gathered on; see [Wallet version drift](#wallet-version-drift).
+The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 26.47.1), and the Windows amd64 lab in 2026-07 on earlier versions; neither has run the Rust build yet. Evidence holds only for the versions it was gathered on; see [Wallet version drift](#wallet-version-drift).
 
 ## Install
 
-```console
-# From source (Rust 1.99+)
-cargo install --git https://github.com/slimwang/HackWalletData --locked hwd-cli
+Build and install from source with Rust 1.99 or later:
 
-# Or build the repo
-just build        # or: cargo build -p hwd-cli --release
+```console
+cargo install --git https://github.com/slimwang/HackWalletData --locked hwd-cli
+hack-wallet-data version
 ```
 
-Prebuilt archives for each platform are attached to every [release](https://github.com/slimwang/HackWalletData/releases).
+To build from a clone instead, see [Build and test](#build-and-test). Each tagged release will attach `hack-wallet-data-darwin-arm64.tar.gz`, `hack-wallet-data-linux-amd64.tar.gz`, `hack-wallet-data-windows-amd64.zip`, and `checksums.txt`; no version has been tagged yet.
 
 ## Quick start
 
+**1. Collect.** On the origin host, archive every supported wallet from the installed Chrome:
+
 ```console
-# 1. On the target host: collect every supported wallet into one bundle
-hack-wallet-data archive -o case.hwd
-
-# 2. Anywhere, offline: see what the bundle holds (no password needed)
-hack-wallet-data inspect case.hwd
-
-# 3. Recover mnemonics with the wallet password(s)
-hack-wallet-data restore case.hwd --password-file passwords.txt
+$ hack-wallet-data archive -o case.hwd
+[INF] archived 6 vault(s) to case.hwd
+Browser  Profile  Wallet    Result  Vaults  Detail
+chrome   Default  binance   ok      1
+chrome   Default  coinbase  ok      1
+chrome   Default  metamask  ok      1
+chrome   Default  okx       ok      1
+chrome   Default  phantom   ok      1
+chrome   Default  trust     ok      1
 ```
 
-Recovered phrases land in `results/mnemonic.json`. The password that matched is never written.
+**2. Inspect.** Anywhere, offline, without a password:
+
+```console
+$ hack-wallet-data inspect case.hwd
+schema v1 · 6 vault(s) · 4cccf3c
+vault-…  binance  binance-keyring-vault-v1  password  [vault]
+vault-…  coinbase  coinbase-indexeddb-secrets-v1  password  [secret]
+vault-…  metamask  metamask-keyring-controller-vault-v1  password  [vault]
+vault-…  okx  okx-keyring-controller-v2  password  [vault]
+vault-…  phantom  phantom-encrypted-storage-v1  password  [master_key, seed]
+vault-…  trust  trust-wallet-extension-v2  password  [unlock_secret, vault, stored_key:…]
+```
+
+**3. Restore.** Try candidate passwords, one per line:
+
+```console
+$ hack-wallet-data restore case.hwd --password-file passwords.txt
+[INF] wrote 6 recovered mnemonic(s) to results
+```
+
+`results/mnemonic.json` gets one entry per recovered vault and is readable by its owner only; the password that matched is never written:
+
+```json
+[
+    {
+        "vault_id": "vault-…",
+        "wallet": "binance",
+        "browser": "chrome",
+        "profile": "Default",
+        "mnemonic": "<recovered phrase>"
+    }
+]
+```
+
+This output comes from a lab Chrome profile that holds all six wallets; vault IDs are shortened. **For the complete tutorial, from installing the wallets, importing a test mnemonic, and setting passwords to recovering and verifying the phrase, follow the [lab playbook](playbook.md).**
 
 ## Commands
 
-Run `hack-wallet-data --help` for the full reference. `-v` adds debug logging to any command.
+Every command takes `-h` for its flags and `-v` for debug logging, and `hack-wallet-data version` prints the version, commit, build date, and compiler.
 
-### `archive` — collect vaults into a bundle
+### `archive`: collect vaults into a bundle
 
-```console
-hack-wallet-data archive -o case.hwd
-hack-wallet-data archive -b chrome -p /path/to/user-data-dir -w metamask,trust -o case.hwd
-```
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-b, --browser` | every supported browser | Browser to read: `chrome` |
+| `-p, --profile-path` | the installed browser | A user-data dir, or one profile dir as `chrome://version` shows it; requires `-b` |
+| `-w, --wallet` | every wallet | Comma-separated subset of `binance`, `coinbase`, `metamask`, `okx`, `phantom`, `trust` |
+| `-o, --output` | `wallet-data.hwd` | Bundle path; an existing file is refused |
 
-| Flag | Meaning |
-| --- | --- |
-| `-b, --browser` | Browser to read (default `all`). |
-| `-p, --profile-path` | Read a specific user-data dir instead of the installed default; requires a single `-b`. |
-| `-w, --wallet` | Restrict to named wallets, e.g. `metamask,trust`. |
-| `-o, --output` | Bundle path (default `wallet-data.hwd`); an existing file is refused. |
+Without `-p`, `archive` reads every profile of the installed Chrome: `~/Library/Application Support/Google/Chrome` on macOS, `~/.config/google-chrome` on Linux (or under `$XDG_CONFIG_HOME`), and `%LOCALAPPDATA%\Google\Chrome\User Data` on Windows. It ends with one row per profile and wallet: `ok`, `absent` (no storage, or storage without a vault), `partial`, or `error`, with the reason in the `Detail` column.
 
-Chrome may stay open; its storage is copied to a private temp dir before anything reads it. `archive` ends with a per-profile summary table and exits `3` if any wallet ended in `error` or `partial`.
+### `inspect`: describe a bundle without a password
 
-### `inspect` — describe a bundle without a password
+`hack-wallet-data inspect case.hwd` prints one line per vault: its ID, wallet, vault format, authentication (`password`, or `webauthn-platform` for a vault bound to the operating system's authenticator), and the encrypted layers recovery must open. `--json` adds each layer's cipher and key derivation: the algorithm, its cost, and whether that cost was `recorded` in the vault, a wallet `default`, or `assumed` from the extension's code.
 
-```console
-hack-wallet-data inspect case.hwd
-hack-wallet-data inspect case.hwd --json
-```
+### `restore`: recover mnemonics offline
 
-Prints one row per key derivation — algorithm, cost, and whether that cost was `recorded` in the vault, a wallet `default`, or `assumed` from the extension's code. `--json` emits the full structured report. No password is read and no recovery is attempted.
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--password-file` |  | Candidates, one per line, used exactly as written; blank lines and repeats are skipped |
+| `--password` |  | One candidate; it lands in shell history, so prefer the file |
+| `-w, --wallet` | every wallet in the bundle | Restore only these wallets |
+| `-f, --format` | `json` | `json` or `csv` |
+| `-d, --dir` | `results` | Result directory; an existing `mnemonic.json` or `mnemonic.csv` is refused up front |
+| `--workers` | every CPU | Parallel attempts per vault |
 
-### `restore` — recover mnemonics offline
+With neither password flag, `restore` prompts on an interactive terminal. A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt over 1 GiB or 2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine. When no candidate opens a vault, `restore` names the possible causes: the password is missing from the list, the wallet changed a key-derivation parameter this build does not follow, or, for OKX, the profile was archived on another machine.
 
-```console
-hack-wallet-data restore case.hwd --password-file passwords.txt
-hack-wallet-data restore case.hwd -w metamask,trust -f csv -d out
-```
-
-| Flag | Meaning |
-| --- | --- |
-| `--password-file` | One candidate password per line (preferred). |
-| `--password` | A single candidate — lands in shell history, so prefer the file. |
-| `-w, --wallet` | Restore only the named wallets. |
-| `-f, --format` | `json` (default) or `csv`. |
-| `-d, --dir` | Result directory (default `results`). |
-| `--workers` | Parallel attempts per vault (`0` = all CPUs). |
-
-`--password-file` and `--password` are mutually exclusive; with neither, `restore` prompts on an interactive terminal. An existing result file is refused before any candidate is tried. A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt ≤1 GiB and ≤2²⁴ blocks) is refused before any attempt, so a crafted bundle cannot stall the machine.
-
-## Exit codes
+### Exit codes
 
 |  Code | Meaning                                                |
 | ----: | ------------------------------------------------------ |
 |   `0` | Complete success                                       |
 |   `1` | Failed with no valid result                            |
 |   `2` | Command-line usage error                               |
-|   `3` | Partial success — a valid result plus a failure        |
+|   `3` | Partial success: a valid result plus a failure         |
 | `130` | Interrupted with Ctrl+C; a second Ctrl+C exits at once |
 
-## The `.hwd` bundle
+## Build and test
 
-A bundle holds one record per encrypted vault found (one per wallet and profile, and one per seed for Phantom) plus the collection context recovery needs — never the raw LevelDB directory, and nothing that is not required to recover. Each record keeps only its encrypted blob and the facts a wallet's own unlock path reads, so without the password a bundle reveals no address or public key.
+You need [mise](https://mise.jdx.dev) and [just](https://just.systems), plus [GoReleaser](https://goreleaser.com) v2 for `just snapshot` only.
 
-Every record carries a deterministic **vault ID** hashing its identity fields with the canonical ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) form of the raw vault, so loading recomputes it and rejects any record whose contents were altered. Each wallet exposes a stable format tag, shown by `inspect --json`; a build decodes only the formats it lists and refuses any other instead of guessing:
+```console
+git clone https://github.com/slimwang/HackWalletData
+cd HackWalletData
+mise install    # Rust 1.99.1 with the release targets, cargo-deny, cargo-machete, cargo-zigbuild, zig
+just verify     # everything CI checks: format, clippy, tests, English-only, cargo-deny, cargo-machete
+just build      # release binary for this host
+./target/release/hack-wallet-data version
+```
 
-| Wallet   | Format                                 |
-| -------- | -------------------------------------- |
-| binance  | `binance-keyring-vault-v1`             |
-| coinbase | `coinbase-indexeddb-secrets-v1`        |
-| metamask | `metamask-keyring-controller-vault-v1` |
-| okx      | `okx-keyring-controller-v2`            |
-| phantom  | `phantom-encrypted-storage-v1`         |
-| trust    | `trust-wallet-extension-v2`            |
+`mise install` reads `rust-toolchain.toml` and `mise.toml`. Without mise, rustup applies `rust-toolchain.toml` by itself; install the other tools at the versions `mise.toml` pins.
+
+| Recipe | What it does |
+| --- | --- |
+| `just build` | Release binary at `target/release/hack-wallet-data`, stamped with the version, commit, build date, and rustc version |
+| `just test` | All unit tests, plus end-to-end runs of the binary over a fake Chrome profile |
+| `just verify` | `fmt-check`, `lint`, `test`, `english`, `deny`, `machete`; run it before every push |
+| `just fmt` | Format the code; `just lint-fix` applies clippy's fixes |
+| `just update-snapshots` | Rewrite the CLI output snapshots after an intended output change, then review the diff |
+| `just build-all` | Cross-build the release targets with cargo-zigbuild into `target/<target>/release/`: `aarch64-apple-darwin`, `x86_64-unknown-linux-musl`, `x86_64-pc-windows-gnu` |
+| `just build-dist` | `just build-all`, then copy each binary to `dist/hack-wallet-data-<target>`, with `.exe` for Windows; `dist/release/` stays untouched |
+| `just snapshot` | Release archives and `checksums.txt` in `dist/release/`, built as the Release workflow builds them |
+| `just clean` | Remove `dist/`, `./wallet-data.hwd`, and the cargo build output |
+
+The end-to-end tests pin `--help` and command output in `crates/hwd-cli/tests/snapshots/` and assert that `restore` never prints a mnemonic or password. They use synthetic vaults only; real wallets are checked by the [lab playbook](playbook.md). Run `just build-all`, `just build-dist`, and `just snapshot` on macOS: the macOS target links Apple frameworks whose SDK only macOS ships.
+
+CI runs the same lint gate, the tests on Linux, macOS, and Windows, and a cross-build of every release target. The Release workflow builds the archives on macOS: a snapshot whenever a release input changes, and a release when dispatched with a tag.
 
 <details>
-<summary>Architecture &amp; package layout</summary>
+<summary>Architecture &amp; crate layout</summary>
 
 ```text
 archive:  discover ─▶ per user-data dir: plan ─▶ capture ─▶ extract ─▶ bundle ─▶ .hwd
@@ -160,32 +202,37 @@ crates/hwd-core            the shared library:
   src/recovery             password candidates against one sealed vault, in parallel
 ```
 
-Wallet modules parse third-party extension data with `serde_json`, requiring every field the extension always writes and defaulting only the ones older versions omit. The bundle, this tool's own format, is read strictly, and its vault IDs are canonicalized with RFC 8785 (JCS) so the same vault hashes identically on every platform.
+Wallet modules parse third-party extension data with `serde_json`, requiring every field the extension always writes and defaulting only the ones older versions omit. The bundle, this tool's own format, is read strictly.
 
 </details>
 
+## The `.hwd` bundle
+
+A bundle holds one record per encrypted vault (one per wallet and profile, and one per seed for Phantom) plus the collection context recovery needs: never the raw LevelDB directory, and nothing recovery does not require. Without the password, a bundle reveals no address or public key.
+
+Every record carries a deterministic **vault ID** that hashes its identity fields with the canonical ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) form of the raw vault, so loading recomputes it and rejects any record whose contents were altered, and the same vault hashes identically on every platform. Each wallet's vault format has a stable tag, shown by `inspect`; a build decodes only the formats it lists and refuses any other instead of guessing:
+
+| Wallet   | Format                                 |
+| -------- | -------------------------------------- |
+| binance  | `binance-keyring-vault-v1`             |
+| coinbase | `coinbase-indexeddb-secrets-v1`        |
+| metamask | `metamask-keyring-controller-vault-v1` |
+| okx      | `okx-keyring-controller-v2`            |
+| phantom  | `phantom-encrypted-storage-v1`         |
+| trust    | `trust-wallet-extension-v2`            |
+
+A bundle still holds sensitive encrypted wallet material and may carry recovery-critical device metadata. Store and transfer it accordingly, and never commit one to source control.
+
 ## Wallet version drift
 
-Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-derivation parameter changes what recovery must do. Where the parameter is recorded with the vault, HackWalletData reads it; where a wallet never records it (Phantom's scrypt cost, Coinbase's iteration count), the value comes from the distributed extension, and `inspect` marks it `assumed` rather than presenting it as observed. When a parameter this build does not follow rejects every candidate, `restore` says so instead of letting the output read as a wrong-password list.
+Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-derivation parameter changes what recovery must do. Where the parameter is recorded with the vault, HackWalletData reads it; where a wallet never records it (Phantom's scrypt cost, Coinbase's iteration count), the value comes from the distributed extension, and `inspect --json` marks it `assumed` rather than presenting it as observed. When a parameter this build does not follow rejects every candidate, `restore` says so instead of letting the output read as a wrong-password list.
 
-## Development
-
-```console
-just verify      # local CI checks
-just build-all   # cross-build the three release targets
-just build-dist  # cross-build and copy binaries to dist/hack-wallet-data-<target>[.exe]
-```
-
-Run the cross-build recipes on macOS with its SDK installed. `just build-dist` leaves any release archives in `dist/release/` untouched.
-
-## Limitations (v0.1)
+## Limitations
 
 - Google Chrome only; no Firefox or other Chromium browsers.
 - All six wallets complete the full recovery path in **wallet-password** mode. A Windows Hello–bound Trust profile is preserved and identified but cannot be recovered from the offline copy alone.
 - Current logical LevelDB entries only; overwritten entries, GPU cracking, and direct LevelDB or vault-JSON input are out of scope.
 - No desktop or mobile wallets. Imported private keys are not recovered, only mnemonics.
-
-An `.hwd` file still contains sensitive encrypted wallet material and may carry recovery-critical device metadata. Store and transfer it accordingly, and never commit one to source control.
 
 ## License
 

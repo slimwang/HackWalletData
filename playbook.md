@@ -1,54 +1,171 @@
-# HackWalletData Demo Playbook
+# HackWalletData Lab Playbook
 
-This playbook covers the cross-platform build, vault collection, inspection, and mnemonic recovery workflow for HackWalletData.
+This playbook builds a test lab from nothing and runs HackWalletData against it end to end. You build and test the tool, install six wallets in an isolated Chrome profile, and import one public test mnemonic into every one of them, each under its own password. Then HackWalletData collects, inspects, and recovers all six. A pass recovers the same phrase from all six wallets. The [README](README.md) is the command reference; this file is the procedure.
 
-> Use this tool only on wallet data and systems that you own or are explicitly authorized to test. Recovered mnemonic phrases grant direct control over wallet assets. Never disclose them, commit them to version control, or use the demo credentials with a real wallet.
+> **Lab rules.** The lab mnemonic and passwords in step 5 are public test values: anyone can take what is sent to their addresses. Never fund the lab wallets, ignore any token or NFT they show, and never use these values outside the lab. Run the lab in a Chrome profile that serves nothing else, and keep bundles and results out of the repository.
 
-## 1. Prerequisites
+| Phase | Steps |
+| --- | --- |
+| Prepare the tool and an isolated Chrome | [1–3](#1-build-and-test) |
+| Set up all six wallets: install them, then import the lab mnemonic into each with its own password | [4–6](#4-install-the-six-wallets) |
+| Recover all six with HackWalletData: archive, inspect, restore, verify | [7–10](#7-archive) |
+| When needed: clean up and rerun, other platforms, troubleshooting | [11–13](#11-clean-up-and-rerun) |
 
-- The Rust toolchain pinned in `rust-toolchain.toml` (run `mise install`), with `zig` and `cargo-zigbuild` for `just build-all`
-- [`just`](https://github.com/casey/just)
-- A macOS ARM64 demo environment
-- A password dictionary with one candidate password per line, kept outside the repository so no demo password is ever committed; the commands below read its path from `PASSWORDS`, for example `export PASSWORDS=~/hwd-lab/passwordsDict.txt`
+Steps 1–6 set up the lab once. Steps 7–10 are the run you repeat, and the part to show in a live demo.
 
-Run all commands below from the project root.
+## 1. Build and test
 
-## 2. Build all platform binaries
+You need Google Chrome, git, [mise](https://mise.jdx.dev), [just](https://just.systems), and `jq` for step 10.
 
 ```console
-just build-all
+git clone https://github.com/slimwang/HackWalletData
+cd HackWalletData
+mise install
+just verify
+just build
+export HWD="$PWD/target/release/hack-wallet-data"
+"$HWD" version
 ```
 
-The recipe cross-compiles with `-trimpath` and stamps the version, commit, and build date from git. After it completes, `dist/` should contain:
+`mise install` installs the pinned Rust toolchain and tools. `just verify` runs what CI checks: formatting, clippy, the test suite, the English-only check, cargo-deny, and cargo-machete. `version` names the commit you built, with `-dirty` when the tree has local changes:
 
 ```text
-hack-wallet-data-darwin-arm64
-hack-wallet-data-windows-amd64.exe
-hack-wallet-data-linux-amd64
+hack-wallet-data 4cccf3c
+commit:   4cccf3c
+built:    2026-11-30T…Z
+rustc:    1.99.1
+platform: darwin/arm64
+bundle:   schema v1
 ```
 
-## 3. Collect vaults
-
-Enter the build output directory and archive the installed Chrome:
+## 2. Create the lab directory
 
 ```console
-cd dist
-./hack-wallet-data-darwin-arm64 archive
+export LAB="$HOME/hwd-lab"
+export PASSWORDS="$LAB/passwordsDict.txt"
+mkdir -p "$LAB/chrome-profile" "$LAB/runs"
+chmod 700 "$LAB"
 ```
 
-To collect a dedicated test profile instead of the installed Chrome, name the browser and its user data directory:
+| Path                     | Holds                                            |
+| ------------------------ | ------------------------------------------------ |
+| `$LAB/chrome-profile/`   | The lab Chrome's user-data dir                   |
+| `$LAB/passwordsDict.txt` | The password dictionary `restore` reads (step 5) |
+| `$LAB/runs/`             | The bundle and results of the current run        |
+
+In every new shell, export `HWD`, `LAB`, and `PASSWORDS` again, and `cd "$LAB/runs"` before steps 8–10.
+
+## 3. Start an isolated Chrome
+
+Never test against your daily Chrome: `archive` would read every profile in it and pull personal data into the bundle. Start a separate Chrome on the lab directory:
 
 ```console
-./hack-wallet-data-darwin-arm64 archive -b chrome -p "$HOME/hwd-lab/chrome-profile"
+# macOS
+open -na "Google Chrome" --args --user-data-dir="$LAB/chrome-profile"
+
+# Linux
+google-chrome --user-data-dir="$LAB/chrome-profile" &
 ```
 
-The bundle is written to `wallet-data.hwd` in the current directory; `-o` chooses another path. An existing file is never overwritten. Running the binary without a subcommand prints help.
+```powershell
+# Windows (PowerShell)
+Start-Process chrome "--user-data-dir=$env:USERPROFILE\hwd-lab\chrome-profile"
+```
 
-Expected output on stderr, ending with one summary row per profile and wallet:
+Skip Chrome sign-in and sync. Start the lab Chrome with this command every time; `chrome://version` should show a Profile Path inside `chrome-profile`.
+
+## 4. Install the six wallets
+
+In the lab Chrome, open each store page and choose **Add to Chrome**:
+
+| Wallet | Chrome Web Store |
+| --- | --- |
+| MetaMask | [`nkbihfbeogaeaoehlefnkodbefgpgknn`](https://chromewebstore.google.com/detail/nkbihfbeogaeaoehlefnkodbefgpgknn) |
+| OKX Wallet | [`mcohilncbfahbmgdjkbpemcciiolgcge`](https://chromewebstore.google.com/detail/mcohilncbfahbmgdjkbpemcciiolgcge) |
+| Phantom | [`bfnaelmomeimhlpmgjnjophhpkkoljpa`](https://chromewebstore.google.com/detail/bfnaelmomeimhlpmgjnjophhpkkoljpa) |
+| Binance Wallet | [`cadiboklkpojfamcoggejbbdjcoiljjk`](https://chromewebstore.google.com/detail/cadiboklkpojfamcoggejbbdjcoiljjk) |
+| Trust Wallet | [`egjidjbpglichdcondbcbdnbeeppgdph`](https://chromewebstore.google.com/detail/egjidjbpglichdcondbcbdnbeeppgdph) |
+| Coinbase Wallet | [`hnfanknocfeofbddgcijnmhnfnkdnaad`](https://chromewebstore.google.com/detail/hnfanknocfeofbddgcijnmhnfnkdnaad) |
+
+The README's [Supported](README.md#supported) table lists the extension versions the lab last passed with. Chrome updates extensions on its own; if a newer version fails, see [Wallet version drift](README.md#wallet-version-drift).
+
+## 5. Lab credentials
+
+All six wallets get the same mnemonic and each its own password. One phrase makes the six results comparable, and distinct passwords make each match prove that wallet's own unlock path.
+
+The lab mnemonic is a test phrase created for this lab and published here on purpose; its wallets hold nothing and never will:
 
 ```text
-[INF] Extracting Chrome...
-[INF] Archived 6 vault(s) to wallet-data.hwd
+lizard cigar ski okay survey fame ticket camera raven answer tragic legend
+```
+
+Its first Ethereum account is `0x929988476A1a4481a8d9Ebf4915e64836751F7E5`, so a wallet that shows that address imported the phrase correctly.
+
+| Wallet          | Lab password          |
+| --------------- | --------------------- |
+| MetaMask        | `metamaskP@ssW0rd`    |
+| OKX Wallet      | `OKXP@ssW0rd`         |
+| Phantom         | `PhantomLab#2026`     |
+| Binance Wallet  | `BinanceP@ssW0rd`     |
+| Trust Wallet    | `TrustWalletP@ssW0rd` |
+| Coinbase Wallet | `CoinbaseP@ssW0rd`    |
+
+Type them exactly: case matters, so MetaMask's starts with a lowercase `m` and Coinbase's has a lowercase `b`. Phantom rejects any password that reads as "password", even in leetspeak such as `P@ssW0rd`, so its password breaks the pattern of the others. Write the six into the dictionary `restore` reads; the single quotes keep the shell from treating `#` as special:
+
+```console
+printf '%s\n' 'metamaskP@ssW0rd' 'OKXP@ssW0rd' 'PhantomLab#2026' \
+  'BinanceP@ssW0rd' 'TrustWalletP@ssW0rd' 'CoinbaseP@ssW0rd' > "$PASSWORDS"
+chmod 600 "$PASSWORDS"
+```
+
+The dictionary holds one candidate per line, used exactly as written: spaces and case count, blank lines and repeats are skipped, and Windows line endings are fine. `restore` tries every candidate against every vault, so order does not matter, and each extra decoy costs one more key derivation per vault.
+
+To run the lab with a phrase of your own instead, generate one that will never hold funds, keep it and your passwords outside the repository, and use the comparison in step 10 that never prints the phrase.
+
+## 6. Import the lab mnemonic into all six wallets
+
+Do this for every wallet from step 4. `archive` collects only the wallets that hold a vault, so a wallet skipped here is missing from every later step. MetaMask is spelled out click by click; the other five follow the same pattern.
+
+### MetaMask, step by step
+
+The labels below are from MetaMask 13.53 and change between versions; choose the closest match.
+
+1. In the lab Chrome, click the puzzle-piece icon in the toolbar, then **MetaMask**. Its welcome page opens in a new tab.
+2. Agree to the terms and choose **I have an existing wallet**.
+3. Choose **Import using Secret Recovery Phrase**. Do not sign in with Google or Apple.
+4. Paste the lab mnemonic into the first box; MetaMask fills all 12 boxes. Continue.
+5. On **Create password**, enter `metamaskP@ssW0rd` in both fields, tick the box saying MetaMask cannot recover this password, and continue.
+6. Decline the optional analytics, then finish the remaining screens until the wallet opens.
+7. Check the address under **Account 1**: it starts with `0x9299` and ends with `F7E5`. Any other address means the phrase went in wrong; reset the wallet (step 11) and import it again.
+
+### OKX, Phantom, Binance, Trust, and Coinbase
+
+Repeat the pattern for each of the five:
+
+1. Click the wallet's icon and choose the option to import or restore an existing wallet with a recovery or seed phrase. Do not create a new wallet, and do not use a social sign-in, a hardware wallet, or a keyless (MPC) option.
+2. Paste the lab mnemonic.
+3. Set the wallet's password from the table in step 5, exactly as written. Some wallets ask for it before the phrase; the order does not matter.
+4. Finish onboarding until the wallet shows its home screen.
+5. Decline optional unlock methods such as biometrics, passkeys, and Windows Hello.
+
+Two of them need extra care:
+
+- **OKX** mixes facts about the machine (its operating system and CPU model) into the vault key, and `archive` records them from the host it runs on. Configure OKX on the machine where you will run `archive`; a profile copied to another machine and archived there will not unlock.
+- **Trust** offers Windows Hello on Windows. A vault bound to it shows `webauthn-platform` in `inspect` and cannot be recovered with a password.
+
+When all six are done, every wallet in the lab Chrome holds the lab mnemonic under its own password.
+
+## 7. Archive
+
+```console
+cd "$LAB/runs"
+"$HWD" archive -b chrome -p "$LAB/chrome-profile" -o lab.hwd
+```
+
+`archive` collects all six wallets in one pass, and the lab Chrome may stay open. Expected output, on stderr, with exit code 0:
+
+```text
+[INF] archived 6 vault(s) to lab.hwd
 Browser  Profile  Wallet    Result  Vaults  Detail
 chrome   Default  binance   ok      1
 chrome   Default  coinbase  ok      1
@@ -58,97 +175,130 @@ chrome   Default  phantom   ok      1
 chrome   Default  trust     ok      1
 ```
 
-## 4. Inspect the bundle
+Six `ok` rows mean all six wallets hold a vault; a wallet skipped in step 6 reads `absent`. `-p "$LAB/chrome-profile/Default"` archives that one profile and yields the same vaults. Without `-b chrome -p …`, `archive` reads your daily Chrome instead.
+
+## 8. Inspect
 
 ```console
-./hack-wallet-data-darwin-arm64 inspect wallet-data.hwd
+"$HWD" inspect lab.hwd
 ```
 
-`inspect` needs no password. It prints one row per key derivation: each vault's wallet and authentication, then the algorithm, its cost, and whether that cost was `recorded`, a `default`, or `assumed`. Add `--json` for the full report, including each layer's cipher.
+Expected output; your vault IDs differ:
 
-## 5. Recover with a password dictionary
+```text
+schema v1 · 6 vault(s) · 4cccf3c
+vault-…  binance  binance-keyring-vault-v1  password  [vault]
+vault-…  coinbase  coinbase-indexeddb-secrets-v1  password  [secret]
+vault-…  metamask  metamask-keyring-controller-vault-v1  password  [vault]
+vault-…  okx  okx-keyring-controller-v2  password  [vault]
+vault-…  phantom  phantom-encrypted-storage-v1  password  [master_key, seed]
+vault-…  trust  trust-wallet-extension-v2  password  [unlock_secret, vault, stored_key:…]
+```
+
+All six must read `password`. `"$HWD" inspect lab.hwd --json` adds each layer's key derivation. The lab read these values on 2026-11-30; a change after a wallet update is the first sign of version drift:
+
+| Wallet | Layer: key derivation, cost, source |
+| --- | --- |
+| binance | vault: PBKDF2-SHA256, 600,000, recorded |
+| coinbase | secret: PBKDF2-SHA256, 300,000, assumed |
+| metamask | vault: PBKDF2-SHA256, 600,000, recorded |
+| okx | vault: PBKDF2-SHA256, recorded; OKX picks the count per vault |
+| phantom | master_key and seed: scrypt N=4096, assumed |
+| trust | unlock_secret: PBKDF2-SHA512, 210,000, recorded; vault: PBKDF2-SHA256, 10,000, assumed; stored_key: scrypt N=16384, recorded |
+
+## 9. Restore
 
 ```console
-./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file "$PASSWORDS"
+"$HWD" restore lab.hwd --password-file "$PASSWORDS"
 ```
 
-The bundle is the one positional argument. Expected output:
+Expected output, with exit code 0:
 
 ```text
 [INF] wrote 6 recovered mnemonic(s) to results
 ```
 
-The mnemonics are written to `results/mnemonic.json`, created owner-only; `-d` chooses another directory and `-f csv` writes `mnemonic.csv` instead. An existing result file is refused before any password is tried, and the matched password is never written. The file holds one row per recovered vault:
+`results/mnemonic.json` is created readable by its owner only, with one entry per vault: its ID, wallet, browser, profile, and the phrase in plain text. The matched password is never written. `-f csv` writes `mnemonic.csv` instead, and `-d` picks another directory.
 
-```json
-[
-  {
-    "vault_id": "vault-…",
-    "wallet": "binance",
-    "browser": "chrome",
-    "profile": "Default",
-    "mnemonic": "<the demo mnemonic>"
-  }
-]
-```
-
-> `results/mnemonic.json` contains plaintext mnemonic phrases and must be treated as highly sensitive. Never commit it to Git. Dispose of it after the demo according to your organization's data-handling policy.
-
-## 6. Expected recovery results
-
-With the demo profile, recovery returns six wallets, all from Chrome's `Default` profile: Binance, Coinbase, MetaMask, OKX, Phantom, and Trust Wallet. All six recover the same demo mnemonic, because the one phrase was imported into every wallet, each under its own demo password.
-
-The demo mnemonic and passwords live with the lab's notes, outside the repository, as the dictionary does. They belong to zero-value test wallets; never use them with a real wallet.
-
-Phantom rejects passwords that read as "password" even in leetspeak, so its demo password breaks the pattern of the others.
-
-## 7. Demo checklist
-
-- [ ] The current working directory is the project root
-- [ ] `go version` satisfies the project requirement
-- [ ] `just build-all` completes successfully
-- [ ] `dist/` contains binaries for all three target platforms
-- [ ] `archive` prints six `ok` rows and creates `dist/wallet-data.hwd`
-- [ ] `inspect` describes six vaults
-- [ ] `PASSWORDS` names a dictionary outside the repository, with one candidate password per line
-- [ ] `restore` writes `results/mnemonic.json` with all six expected wallets
-- [ ] Sensitive output is excluded from recordings, logs, and version control
-
-## 8. Troubleshooting
-
-### `restore needs exactly one <bundle.hwd>`
-
-The bundle is missing from the command. Pass it as the positional argument:
+## 10. Verify the result
 
 ```console
-./hack-wallet-data-darwin-arm64 restore wallet-data.hwd --password-file "$PASSWORDS"
+jq -r '[.[].wallet] | sort | join(" ")' results/mnemonic.json
+jq -r '.[].mnemonic' results/mnemonic.json | sort -u
 ```
 
-### `output file already exists`
+A pass prints all six wallets and exactly one phrase, the lab mnemonic:
 
-`archive` never overwrites a bundle and `restore` never overwrites a result. Move the old file aside, or pass `-o` to `archive` or `-d` to `restore`.
+```text
+binance coinbase metamask okx phantom trust
+lizard cigar ski okay survey fame ticket camera raven answer tragic legend
+```
 
-### The password dictionary cannot be found
-
-`PASSWORDS` must name the dictionary, which lives outside the repository. Confirm that it exists:
+The lab mnemonic is public, so printing it is harmless. With a phrase of your own, keep it alone on one line in `$LAB/mnemonic.txt` and compare without printing it, so it never reaches the screen, a recording, or the scrollback:
 
 ```console
-test -f "$PASSWORDS" && echo "password file found"
+[ "$(jq -r '.[].mnemonic' results/mnemonic.json | sort -u)" = "$(cat "$LAB/mnemonic.txt")" ] && echo match || echo MISMATCH
 ```
 
-### Not all wallets are collected
-
-Read the summary table `archive` prints. `absent` means the extension keeps no storage in that profile, or storage without a wallet in it; `error` carries the reason in its `Detail` column. The current release supports only the browsers, wallets, and authentication methods listed in the README.
-
-### Check the exit code
+## 11. Clean up and rerun
 
 ```console
-echo $?
+command rm -rf "$LAB/runs/lab.hwd" "$LAB/runs/results"
 ```
 
-| Exit code | Meaning |
-| --: | --- |
-| 0 | Complete success |
-| 1 | Execution failed with no valid result |
-| 2 | Command-line usage error |
-| 3 | Partial success with a valid result produced |
+`command rm` bypasses an alias such as `rm=trash`, which would leave the bundle and the phrases in the Trash. `archive` and `restore` never overwrite their output, so clear `runs/` before the next run, which starts at step 7. Keep the lab profile.
+
+To redo one wallet, quit the lab Chrome, delete that wallet's storage, and start the lab Chrome again. The extension stays installed and opens its onboarding from the start. Use the ID from step 4:
+
+```console
+id=nkbihfbeogaeaoehlefnkodbefgpgknn
+command rm -rf "$LAB/chrome-profile/Default/Local Extension Settings/$id"
+find "$LAB/chrome-profile/Default/IndexedDB" -maxdepth 1 -name "chrome-extension_${id}_*" -exec rm -rf {} +
+```
+
+## 12. Other platforms
+
+A bundle is portable: archive on one platform, then inspect and restore it on any other. Copy it byte for byte, for example with `scp` or a USB drive, never through a tool that rewrites it. To test every direction, archive on each platform and restore each bundle on the others.
+
+`just build-dist` on a Mac cross-builds all three binaries into `dist/`.
+
+- **Linux amd64:** copy `dist/hack-wallet-data-x86_64-unknown-linux-musl` to the Linux host, or run `just build` there. The musl binary is static and runs on any distribution.
+- **Windows amd64:** copy `dist/hack-wallet-data-x86_64-pc-windows-gnu.exe` to the Windows host as `hack-wallet-data.exe`, then run the same steps in PowerShell:
+
+```powershell
+$LAB = "$env:USERPROFILE\hwd-lab"
+.\hack-wallet-data.exe archive -b chrome -p "$LAB\chrome-profile" -o lab.hwd
+.\hack-wallet-data.exe inspect lab.hwd
+.\hack-wallet-data.exe restore lab.hwd --password-file "$LAB\passwordsDict.txt"
+```
+
+Configure OKX on the machine that runs `archive` (step 6). So far the Rust build has passed this playbook on macOS arm64 only; when you run it on Linux or Windows, record the result in the README's [Supported](README.md#supported) section.
+
+## 13. Troubleshooting
+
+| Message or symptom | Cause | Fix |
+| --- | --- | --- |
+| `error: the following required arguments were not provided: <bundle.hwd>` | `inspect` or `restore` was given no bundle | Pass the bundle path |
+| `error: the following required arguments were not provided: --browser <BROWSER>` | `-p` without `-b` | Add `-b chrome` |
+| `[ERR] output file already exists: …` | `archive` and `restore` never overwrite | Clear `runs/` (step 11), or pass `-o` or `-d` |
+| `[ERR] password is required; use --password or --password-file when stdin is not a terminal` | No password flag in a script or pipe | Pass `--password-file "$PASSWORDS"` |
+| `[ERR] password file contains no candidates` | The dictionary is empty | Write the passwords (step 5) |
+| An `absent` row in the `archive` summary | No wallet storage in that profile, or storage without a vault | Import the mnemonic into that wallet (step 6); check that `-p` matches the Profile Path in `chrome://version` |
+| An `error` or `partial` row; exit code 3 | The `Detail` column gives the reason | Fix that wallet, clear `runs/`, and archive again |
+| `[WRN] <wallet>/vault-… was not recovered: no candidate matched` | The wallet's password is not in the dictionary exactly as set, or the wallet changed a key-derivation parameter | Compare the dictionary with the table in step 5 (case, spaces, keyboard layout); compare `inspect --json` with step 8 |
+| The same warning for OKX, with a note about the machine | The profile was archived on a machine other than the one OKX was configured on | Archive on the machine where OKX was set up |
+| `webauthn-platform` in `inspect` | The wallet unlocks with the operating system's authenticator, such as Windows Hello | Redo that wallet with a password only (step 11) |
+
+`echo $?` prints the exit code of the last command; the README lists [what each code means](README.md#exit-codes).
+
+## Checklist
+
+- [ ] `just verify` passes, and `"$HWD" version` names the commit under test
+- [ ] The lab Chrome runs on `$LAB/chrome-profile`, not the daily profile
+- [ ] All six wallets hold the lab mnemonic, each under its own lab password, with no biometric or passkey unlock
+- [ ] MetaMask's Account 1 is `0x9299…F7E5`
+- [ ] `archive` exits 0 with six `ok` rows
+- [ ] `inspect` lists six `password` vaults
+- [ ] `restore` exits 0 and reports six recovered mnemonics
+- [ ] Step 10 prints all six wallets and the lab mnemonic once
+- [ ] The bundle and results are deleted, and the lab wallets hold no funds
