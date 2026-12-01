@@ -1,6 +1,6 @@
 # HackWalletData
 
-[![CI](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml/badge.svg)](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/slimwang/HackWalletData?sort=semver)](https://github.com/slimwang/HackWalletData/releases/latest) [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+[![CI](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml/badge.svg)](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/slimwang/HackWalletData?sort=semver)](https://github.com/slimwang/HackWalletData/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 
 HackWalletData collects the encrypted vaults of browser-extension wallets into one portable `.hwd` file, then recovers their checksum-valid mnemonic phrases offline **when the wallet password is among the candidates you supply**, one password or a list. It replays each wallet's own unlock path for those candidates only: no brute force, no GPU cracking.
 
@@ -252,4 +252,4 @@ Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-d
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [MIT License](LICENSE).
