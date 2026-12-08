@@ -43,14 +43,14 @@ The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 2
 
 ## Install
 
-Build and install from source with Rust 1.99 or later:
+Download the archive for your platform from the [latest release](https://github.com/slimwang/HackWalletData/releases/latest), or build and install from source with Rust 1.99 or later:
 
 ```console
 cargo install --git https://github.com/slimwang/HackWalletData --locked hwd-cli
 hack-wallet-data version
 ```
 
-To build from a clone instead, see [Build and test](#build-and-test). Each tagged release will attach `hack-wallet-data-darwin-arm64.tar.gz`, `hack-wallet-data-linux-amd64.tar.gz`, `hack-wallet-data-windows-amd64.zip`, and `checksums.txt`; no version has been tagged yet.
+To build from a clone instead, see [Build and test](#build-and-test).
 
 ## Quick start
 
