@@ -1,6 +1,6 @@
 # HackWalletData
 
-[![CI](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml/badge.svg)](https://github.com/slimwang/HackWalletData/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/slimwang/HackWalletData?sort=semver)](https://github.com/slimwang/HackWalletData/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+[![CI](https://github.com/slimwang/HackWalletData-public/actions/workflows/ci.yml/badge.svg)](https://github.com/slimwang/HackWalletData-public/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/slimwang/HackWalletData-public?sort=semver)](https://github.com/slimwang/HackWalletData-public/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/slimwang/HackWalletData-public/blob/main/LICENSE) ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 
 HackWalletData collects the encrypted vaults of browser-extension wallets into one portable `.hwd` file, then recovers their checksum-valid mnemonic phrases offline **when the wallet password is among the candidates you supply**, one password or a list. It replays each wallet's own unlock path for those candidates only: no brute force, no GPU cracking.
 
@@ -43,10 +43,10 @@ The Linux amd64 lab last passed on 2026-11-24 with the earlier Go build (Trust 2
 
 ## Install
 
-Download the archive for your platform from the [latest release](https://github.com/slimwang/HackWalletData/releases/latest), or build and install from source with Rust 1.99 or later:
+Download a macOS arm64, Linux amd64, or Windows amd64 archive from the [latest release](https://github.com/slimwang/HackWalletData-public/releases/latest). On Linux arm64, build from source. To build and install with Rust 1.99 or later:
 
 ```console
-cargo install --git https://github.com/slimwang/HackWalletData --locked hwd-cli
+cargo install --git https://github.com/slimwang/HackWalletData-public --locked hwd-cli
 hack-wallet-data version
 ```
 
@@ -167,8 +167,8 @@ A vault whose recorded cost exceeds fixed bounds (10M PBKDF2 blocks; scrypt over
 You need [mise](https://mise.jdx.dev) and [just](https://just.systems), plus [GoReleaser](https://goreleaser.com) v2 for `just snapshot` only.
 
 ```console
-git clone https://github.com/slimwang/HackWalletData
-cd HackWalletData
+git clone https://github.com/slimwang/HackWalletData-public
+cd HackWalletData-public
 mise install    # Rust 1.99.1 with the cross-build targets, cargo-deny, cargo-machete, cargo-zigbuild, zig
 just verify     # everything CI checks: format, clippy, tests, English-only, cargo-deny, cargo-machete
 just build      # release binary for this host
@@ -252,4 +252,4 @@ Recovery reproduces a wallet's own unlock path, so a wallet that changes a key-d
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](https://github.com/slimwang/HackWalletData-public/blob/main/LICENSE).
