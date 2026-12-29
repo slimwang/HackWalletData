@@ -35,7 +35,7 @@ jiff = { version = "1.0.3", default-features = false, features = ["std", "serde"
 log = "0.4.35"
 pbkdf2 = "0.13.0"
 poly1305 = "0.9.1"
-rpassword = "7.5.5"
+rpassword = "8.0.0"
 rusty-leveldb = "4.0.2"
 salsa20 = "0.11.0"
 scrypt = { version = "0.12.0", default-features = false }
@@ -49,7 +49,7 @@ tabwriter = "1.4.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 wait-timeout = "0.2.1"
-windows-registry = "0.6.1"
+windows-registry = "0.101.0"
 zeroize = "1.9.2"
 
 [profile.release]
